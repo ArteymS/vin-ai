@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any, Dict, List
 
@@ -40,10 +41,11 @@ async def download_order_invoice_pdf(order_id: str) -> Response:
         enriched_order["seller_inn"] = tenant.get("inn")
         enriched_order["seller_ogrnip"] = tenant.get("ogrnip")
     pdf_bytes = generate_b2b_invoice_pdf(enriched_order)
+    safe_order_id = re.sub(r"[^A-Za-z0-9_-]", "", order_id) or "order"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="VINAI-Invoice-%s.pdf"' % order_id},
+        headers={"Content-Disposition": 'attachment; filename="VINAI-Invoice-%s.pdf"' % safe_order_id},
     )
 
 

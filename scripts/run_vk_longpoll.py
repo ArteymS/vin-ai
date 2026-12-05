@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
 
 from backend.channels.vk_adapter import vk_adapter  # noqa: E402
 from backend.config import settings  # noqa: E402
+from backend.database import db  # noqa: E402
 
 
 async def run_vk_longpoll() -> None:
@@ -34,6 +35,7 @@ async def run_vk_longpoll() -> None:
         print("Error: set VK_GROUP_TOKEN and VK_GROUP_ID in .env before running VK Long Poll bot.")
         sys.exit(1)
 
+    await db.init()
     api_v = "5.199"
     print("VIN.AI VK Long Poll bot started...", flush=True)
     async with httpx.AsyncClient(timeout=35.0, trust_env=False) as client:
@@ -67,21 +69,35 @@ async def run_vk_longpoll() -> None:
                     continue
 
                 for ev in data.get("updates") or []:
-                    if ev.get("type") != "message_new":
+                    if ev.get("type") not in ("message_new", "message_event"):
                         continue
                     reply: Dict[str, Any] = await vk_adapter.handle_webhook(ev)
-                    msg_payload = reply.get("vk_messages_send") or {}
-                    if msg_payload.get("peer_id") and msg_payload.get("message"):
+                    ev_ans = reply.get("vk_event_answer") or {}
+                    if ev_ans.get("event_id"):
                         await client.post(
-                            "https://api.vk.com/method/messages.send",
+                            "https://api.vk.com/method/messages.sendMessageEventAnswer",
                             data={
-                                "peer_id": msg_payload["peer_id"],
-                                "message": msg_payload["message"],
-                                "keyboard": json.dumps(msg_payload.get("keyboard") or {}, ensure_ascii=False),
-                                "random_id": random.randint(1, 2_000_000_000),
+                                "event_id": ev_ans["event_id"],
+                                "user_id": ev_ans["user_id"],
+                                "peer_id": ev_ans["peer_id"],
                                 "access_token": token,
                                 "v": api_v,
                             },
+                        )
+                    msg_payload = reply.get("vk_messages_send") or {}
+                    if msg_payload.get("peer_id") and msg_payload.get("message"):
+                        send_data: Dict[str, Any] = {
+                            "peer_id": msg_payload["peer_id"],
+                            "message": msg_payload["message"],
+                            "random_id": random.randint(1, 2_000_000_000),
+                            "access_token": token,
+                            "v": api_v,
+                        }
+                        if msg_payload.get("keyboard"):
+                            send_data["keyboard"] = json.dumps(msg_payload["keyboard"], ensure_ascii=False)
+                        await client.post(
+                            "https://api.vk.com/method/messages.send",
+                            data=send_data,
                         )
             except Exception as exc:
                 print("VK Long Poll retry: %s" % exc, flush=True)

@@ -9,6 +9,7 @@ import ipaddress
 import json
 import time
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse
 
 from fastapi import Header, HTTPException, Request, status
 
@@ -66,6 +67,9 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     if len(parts) != 3:
         raise ValueError("Invalid JWT structure")
     header_b64, payload_b64, sig_b64 = parts
+    header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
+    if header.get("alg") != "HS256":
+        raise ValueError("Unsupported JWT algorithm")
     signing_input = ("%s.%s" % (header_b64, payload_b64)).encode("ascii")
     expected_sig = hmac.new(
         settings.jwt_secret_key.encode("utf-8"), signing_input, hashlib.sha256
@@ -128,3 +132,71 @@ def verify_yookassa_webhook(
         return json.loads(raw_body.decode("utf-8"))
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Malformed webhook JSON: %s" % exc)
+
+
+def validate_mcp_endpoint_url(url: str) -> str:
+    """Validate an external MCP server URL against SSRF and plaintext transport."""
+    clean = (url or "").strip()
+    parsed = urlparse(clean)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="URL внешнего MCP-сервера должен использовать HTTPS и корректный хост.",
+        )
+    host = parsed.hostname.lower().rstrip(".")
+    if host in ("localhost", "ip6-localhost") or host.endswith(".local") or host.endswith(".internal"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Запрещён локальный или внутренний хост для внешнего MCP-сервера.",
+        )
+    try:
+        addr = ipaddress.ip_address(host)
+        if (
+            addr.is_private
+            or addr.is_loopback
+            or addr.is_link_local
+            or addr.is_multicast
+            or addr.is_reserved
+            or addr.is_unspecified
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Запрещён приватный или локальный IP-адрес для внешнего MCP-сервера.",
+            )
+    except ValueError:
+        pass
+    return clean
+
+
+async def require_operator_in_production(
+    authorization: Optional[str] = Header(default=None),
+) -> None:
+    """Enforce B2B operator JWT on sensitive financial/admin endpoints in production."""
+    if settings.app_env != "production":
+        return
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="В production-режиме требуется Bearer JWT токен оператора (B2B).",
+        )
+    try:
+        claims = decode_access_token(authorization[7:].strip())
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Недействительный Bearer токен: %s" % exc,
+        )
+    if claims.get("profile_type") != "b2b":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Операция разрешена только для роли B2B-оператора.",
+        )
+
+
+def require_non_production(feature_name: str) -> None:
+    """Block demo-only endpoints when APP_ENV=production."""
+    if settings.app_env == "production":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Демо-метод '%s' отключён в production-режиме." % feature_name,
+        )

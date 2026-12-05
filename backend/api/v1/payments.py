@@ -20,6 +20,8 @@ from backend.schemas import (
 from backend.security import (
     decode_access_token,
     get_optional_user_id,
+    require_non_production,
+    require_operator_in_production,
     verify_yookassa_webhook,
 )
 from backend.services.push_deeplink import DeepLinkBuilder, PushNotificationService
@@ -625,7 +627,10 @@ async def send_payment_recovery(payment_id: str) -> Dict[str, Any]:
 
 
 @router.post("/refund", summary="Оформить возврат средств через ЮKassa MCP")
-async def create_payment_refund(req: RefundRequest) -> Dict[str, Any]:
+async def create_payment_refund(
+    req: RefundRequest,
+    _: None = Depends(require_operator_in_production),
+) -> Dict[str, Any]:
     res, call_rec = await orchestrator.yookassa_bridge.call_tool(
         "create_refund",
         {
@@ -682,6 +687,7 @@ async def simulate_yookassa_webhook(
     payment_id: str,
     event: str = "payment.succeeded",
 ) -> Dict[str, Any]:
+    require_non_production("simulate-webhook")
     return await _apply_webhook_event(
         {
             "type": "notification",

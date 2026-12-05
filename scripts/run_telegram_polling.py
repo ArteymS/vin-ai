@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
 
 from backend.channels.telegram_adapter import telegram_adapter  # noqa: E402
 from backend.config import settings  # noqa: E402
+from backend.database import db  # noqa: E402
 
 
 async def run_polling() -> None:
@@ -31,6 +32,7 @@ async def run_polling() -> None:
         print("Error: set TELEGRAM_BOT_TOKEN in .env before running Telegram polling bot.")
         sys.exit(1)
 
+    await db.init()
     base = "https://api.telegram.org/bot%s" % token
     offset = 0
     print("VIN.AI Telegram polling bot started...", flush=True)
@@ -48,9 +50,15 @@ async def run_polling() -> None:
                 updates = resp.json().get("result") or []
                 for upd in updates:
                     offset = max(offset, int(upd["update_id"]) + 1)
-                    if not upd.get("message"):
+                    if not upd.get("message") and not upd.get("callback_query"):
                         continue
                     reply: Dict[str, Any] = await telegram_adapter.handle_webhook(upd)
+                    cb_id = reply.get("callback_query_id")
+                    if cb_id:
+                        await client.post(
+                            "%s/answerCallbackQuery" % base,
+                            json={"callback_query_id": cb_id},
+                        )
                     payload = reply.get("telegram_sendMessage") or {}
                     if payload.get("chat_id") and payload.get("text"):
                         await client.post("%s/sendMessage" % base, json=payload)

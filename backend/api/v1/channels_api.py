@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+import hmac
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Header, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from backend.channels.max_adapter import max_adapter
@@ -52,7 +53,15 @@ async def channels_info() -> Dict[str, Any]:
 
 
 @router.post("/max/webhook", summary="Webhook адаптера мессенджера MAX")
-async def max_webhook(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+async def max_webhook(
+    payload: Dict[str, Any] = Body(...),
+    x_max_bot_api_secret: Optional[str] = Header(default=None),
+) -> Dict[str, Any]:
+    expected = settings.max_webhook_secret.strip()
+    if expected:
+        actual = (x_max_bot_api_secret or "").strip()
+        if not hmac.compare_digest(expected, actual):
+            raise HTTPException(status_code=403, detail="Invalid MAX webhook secret")
     return await max_adapter.handle_webhook(payload)
 
 
@@ -63,6 +72,11 @@ async def telegram_webhook(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any
 
 @router.post("/vk/webhook", summary="Webhook Callback API сообщества ВКонтакте")
 async def vk_webhook(payload: Dict[str, Any] = Body(...)) -> Any:
+    expected = settings.vk_secret_key.strip()
+    if expected and payload.get("type") != "confirmation":
+        actual = str(payload.get("secret") or "").strip()
+        if not hmac.compare_digest(expected, actual):
+            raise HTTPException(status_code=403, detail="Invalid VK Callback secret")
     res = await vk_adapter.handle_webhook(payload)
     if isinstance(res, str):
         return PlainTextResponse(content=res)

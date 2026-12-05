@@ -228,15 +228,16 @@
         с платёжным контуром <span class="sky">MCP ЮKassa</span>
       </h1>
       <p class="subtitle">
-        От фото СТС, VIN или заказ-наряда в веб-чате, MAX, Telegram и 1С — до проценки 5 оптовых складов,
-        автозамены дефицита и безопасной оплаты, счетов, 2-стадийного холда и возвратов через ЮKassa MCP.
+        От фото СТС, VIN или заказ-наряда в веб-чате, MAX, Telegram, ВК и 1С — до опроса
+        всех возможных оптовых поставщиков по API, автозамены дефицита и безопасных продаж
+        <b>B2C (розница) · B2B (СТО и парки) · B2B2C (ссылка мастера клиенту)</b> через ЮKassa MCP.
       </p>
 
       <div class="grid-4" style="margin-top: 28px;">
         <div class="card-elevated">
-          <div class="kpi-label">Проценка 5 складов</div>
+          <div class="kpi-label">Опрос оптовиков по API</div>
           <div class="kpi-num sky">25 мин → &lt;1 с</div>
-          <div class="kpi-label">Вместо ручного обзвона и 5 вкладок</div>
+          <div class="kpi-label">Все подключённые склады в 1 окне</div>
         </div>
         <div class="card-elevated">
           <div class="kpi-label">Замена дефицита на ЦС</div>
@@ -278,9 +279,9 @@
 
     <div class="grid-2" style="margin: 14px 0;">
       <div class="card">
-        <div class="card-title"><span class="red">01 ·</span> 25–40 минут ручной рутины на каждый заказ</div>
+        <div class="card-title"><span class="red">01 ·</span> 25–40 минут ручной рутины у поставщиков</div>
         <ul class="list">
-          <li>Менеджер вручную открывает 5 порталов (<b>Rossko, Berg, Armtek, Шате-М, ТракПартс</b>) и сверяет кросс-артикулы.</li>
+          <li>Менеджер вручную обзванивает и открывает десятки порталов оптовиков (<b>Rossko, Berg, Armtek, Шате-М, ТракПартс</b> и локальные склады), сверяя кросс-артикулы.</li>
           <li>Пока ищут замену детали, <b>подъёмник СТО простаивает</b> (потеря 2 500–4 000 ₽/час выработки поста).</li>
         </ul>
       </div>
@@ -308,7 +309,7 @@
     </div>
 
     <div class="footer">
-      <span>Целевая аудитория: автомагазины, СТО (B2B/B2B2C) и коммерческие автопарки РФ</span>
+      <span>3 модели монетизации в одном окне: B2C (розница) · B2B (СТО и автопарки) · B2B2C (ссылка клиенту от мастера СТО)</span>
       <span>Слайд 2 / 7</span>
     </div>
   </section>
@@ -351,7 +352,7 @@
         <div class="card-title amber">3. Экосистема 4 MCP</div>
         <ul class="list" style="font-size: 13px;">
           <li><span class="mono">vinai-catalog-mcp</span> (VIN, OEM, 100+ авто)</li>
-          <li><span class="mono">vinai-suppliers-mcp</span> (5 складов, автозамена, стоп-кран)</li>
+          <li><span class="mono">vinai-suppliers-mcp</span> (все оптовые поставщики по API, автозамена, стоп-кран)</li>
           <li><span class="mono">vinai-erp-1c-mcp</span> (заказ-наряд 1С)</li>
           <li><span class="mono">vinai-yookassa-mcp</span> (мост + API v3)</li>
         </ul>
@@ -466,7 +467,7 @@
         <ul class="list">
           <li>LLM вызывает <span class="mono">list_yookassa_payments</span> (<span class="mono">get_payments</span>) и <span class="mono">get_invoice</span> по активным счетам.</li>
           <li>Показывает выручку, долю СБП, зависшие счета и карточки <b>HITL</b>: отправка напоминания «По частям 0%» или возврат средств.</li>
-          <li>Бонус в <span class="mono">/b2b</span>: приватная ссылка мастера СТО клиенту (скрывает опт).</li>
+          <li><b>B2C, B2B и B2B2C в <span class="mono">/b2b</span>:</b> выбор 1 из 4 корзин рознице, оптовый ЭДО-счёт автосервисам и приватная ссылка мастера СТО клиенту (скрывает опт).</li>
         </ul>
       </div>
     </div>
@@ -500,8 +501,8 @@
           </thead>
           <tbody>
             <tr>
-              <td><b>Проценка 5 оптовиков</b></td>
-              <td class="muted">25–40 мин</td>
+              <td><b>Опрос всех оптовиков по API</b></td>
+              <td class="muted">25–40 мин вручную</td>
               <td class="emerald"><b>&lt; 1 сек</b> (MCP)</td>
             </tr>
             <tr>
@@ -578,7 +579,7 @@
         <div class="card" style="background: #0A1120; margin-top: 14px; padding: 14px 16px;">
           <div style="font-size: 13px; color: #6EE7B7; font-weight: 700;">Инженерное качество проверено автоматически:</div>
           <div style="font-size: 13px; color: #CBD5E1; margin-top: 4px;">
-            12/12 unit-тестов · 10/10 smoke-проверок · Next.js production build без ошибок · чистые коммиты на GitHub в рамках хакатона
+            13/13 unit-тестов · 10/10 smoke-проверок · SSRF/JWT/HMAC/HITL защита · Next.js build 0 ошибок
           </div>
         </div>
       </div>

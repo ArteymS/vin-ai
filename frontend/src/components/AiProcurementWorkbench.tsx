@@ -988,7 +988,7 @@ export function AiProcurementWorkbench({
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 px-2.5 py-1 font-bold text-sky-300">
                   <Zap className="h-3.5 w-3.5" />
-                  5 оптовых порталов вручную ≈ 25 мин → VIN.AI MCP:{" "}
+                  Все оптовые поставщики по API (вручную ≈ 25 мин) → VIN.AI MCP:{" "}
                   {Math.max(12, result.mcp_trace.reduce((s, t) => s + (t.latency_ms || 0), 0))} мс
                 </span>
                 <span className="text-vin-muted">

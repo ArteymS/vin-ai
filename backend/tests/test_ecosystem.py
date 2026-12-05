@@ -877,6 +877,71 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertEqual(st.json()["status"], "succeeded")
         self.assertEqual(st.json()["synced_order"]["payment_status"], "succeeded")
 
+    def test_13_security_hardening_and_messenger_callbacks(self) -> None:
+        import base64
+        from backend.security import create_access_token, decode_access_token
+
+        # 1. SSRF URL guard on YooKassa MCP test endpoint
+        ssrf = self.client.post(
+            "/api/v1/integrations/yookassa-mcp/test",
+            json={"yookassa_mcp_url": "http://127.0.0.1:8000", "yookassa_mcp_token": "abc"},
+        )
+        self.assertEqual(ssrf.status_code, 400)
+
+        # 2. JWT alg: none tamper rejection
+        tok = create_access_token("usr_sec_1", profile_type="b2b")
+        _, payload_b64, sig_b64 = tok.split(".")
+        none_hdr = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').rstrip(b"=").decode("ascii")
+        with self.assertRaises(ValueError):
+            decode_access_token(f"{none_hdr}.{payload_b64}.{sig_b64}")
+
+        # 3. Telegram message -> no http web_app -> callback_query payment
+        tg_msg = self.client.post(
+            "/api/v1/channels/telegram/webhook",
+            json={"message": {"from": {"id": 9001}, "chat": {"id": 9001}, "text": "Нужны колодки на Kia Rio"}},
+        )
+        self.assertEqual(tg_msg.status_code, 200)
+        tg_kb = tg_msg.json()["telegram_sendMessage"]["reply_markup"]["inline_keyboard"]
+        self.assertFalse(any("web_app" in btn for row in tg_kb for btn in row))
+        cb_data = tg_kb[0][0]["callback_data"]
+        tg_pay = self.client.post(
+            "/api/v1/channels/telegram/webhook",
+            json={
+                "callback_query": {
+                    "id": "cb_tg_1",
+                    "from": {"id": 9001},
+                    "message": {"chat": {"id": 9001}},
+                    "data": cb_data,
+                }
+            },
+        )
+        self.assertEqual(tg_pay.status_code, 200)
+        self.assertTrue(tg_pay.json()["order_id"].startswith("ORD-TG-"))
+        self.assertEqual(tg_pay.json()["callback_query_id"], "cb_tg_1")
+
+        # 4. VK message_new -> payload has session id -> message_event creates payment
+        vk_msg = self.client.post(
+            "/api/v1/channels/vk/webhook",
+            json={"type": "message_new", "object": {"message": {"from_id": 7001, "text": "Колодки Kia Rio"}}},
+        )
+        self.assertEqual(vk_msg.status_code, 200)
+        vk_payload_str = vk_msg.json()["vk_messages_send"]["keyboard"]["buttons"][0][0]["action"]["payload"]
+        vk_pay = self.client.post(
+            "/api/v1/channels/vk/webhook",
+            json={
+                "type": "message_event",
+                "object": {
+                    "event_id": "vk_ev_1",
+                    "user_id": 7001,
+                    "peer_id": 7001,
+                    "payload": vk_payload_str,
+                },
+            },
+        )
+        self.assertEqual(vk_pay.status_code, 200)
+        self.assertTrue(vk_pay.json()["order_id"].startswith("ORD-VK-"))
+        self.assertEqual(vk_pay.json()["vk_event_answer"]["event_id"], "vk_ev_1")
+
 
 if __name__ == "__main__":
     unittest.main()

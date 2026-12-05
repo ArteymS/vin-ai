@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from typing import Any, Dict
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from backend.agent_orchestrator import orchestrator
 from backend.config import settings
@@ -15,6 +16,11 @@ from backend.schemas import (
     PricelistImportRequest,
     TenantConfigRequest,
     YooKassaMcpTestRequest,
+)
+from backend.security import (
+    require_non_production,
+    require_operator_in_production,
+    validate_mcp_endpoint_url,
 )
 from mcp_servers.adapters import get_suppliers_connector_status
 
@@ -138,14 +144,30 @@ async def get_tenant_config() -> Dict[str, Any]:
 
 
 @router.post("/tenant-config", summary="Подключить и настроить нового клиента (СТО / магазин) без перезапуска")
-async def update_tenant_config(req: TenantConfigRequest) -> Dict[str, Any]:
+async def update_tenant_config(
+    req: TenantConfigRequest,
+    _: None = Depends(require_operator_in_production),
+) -> Dict[str, Any]:
+    if req.yookassa_mcp_url is not None and req.yookassa_mcp_url.strip():
+        validate_mcp_endpoint_url(req.yookassa_mcp_url)
     updated = await db.upsert_tenant_settings(req.model_dump(exclude={"yookassa_mcp_token"}))
     settings.seller_legal_name = updated["company_name"]
     settings.seller_inn = updated["inn"]
     settings.seller_ogrnip = updated["ogrnip"]
     if req.yookassa_mcp_url is not None or req.yookassa_mcp_token:
-        new_url = (req.yookassa_mcp_url or orchestrator.yookassa_bridge.external_url or "").strip()
-        new_tok = (req.yookassa_mcp_token or orchestrator.yookassa_bridge.bearer_token or "").strip()
+        old_url = (orchestrator.yookassa_bridge.external_url or "").strip()
+        new_url = (req.yookassa_mcp_url or old_url or "").strip()
+        explicit_tok = (req.yookassa_mcp_token or "").strip()
+        host_changed = bool(
+            req.yookassa_mcp_url
+            and urlparse(new_url).netloc.lower() != urlparse(old_url).netloc.lower()
+        )
+        if explicit_tok:
+            new_tok = explicit_tok
+        elif host_changed:
+            new_tok = ""
+        else:
+            new_tok = (orchestrator.yookassa_bridge.bearer_token or "").strip()
         orchestrator.yookassa_bridge.update_connection(
             external_url=new_url,
             bearer_token=new_tok,
@@ -165,8 +187,23 @@ async def update_tenant_config(req: TenantConfigRequest) -> Dict[str, Any]:
 
 @router.post("/yookassa-mcp/test", summary="Проверить живое подключение (initialize + tools/list) к MCP ЮKassa")
 async def test_yookassa_mcp_connection(req: YooKassaMcpTestRequest) -> Dict[str, Any]:
-    url = (req.yookassa_mcp_url or orchestrator.yookassa_bridge.external_url or "https://mcp.yookassa.ru").strip()
-    token = (req.yookassa_mcp_token or orchestrator.yookassa_bridge.bearer_token or "").strip()
+    current_url = (orchestrator.yookassa_bridge.external_url or "https://mcp.yookassa.ru").strip()
+    requested_url = (req.yookassa_mcp_url or "").strip()
+    url = validate_mcp_endpoint_url(requested_url or current_url)
+    explicit_token = (req.yookassa_mcp_token or "").strip()
+    host_changed = bool(
+        requested_url and urlparse(url).netloc.lower() != urlparse(current_url).netloc.lower()
+    )
+    if host_changed and not explicit_token:
+        return {
+            "connected": False,
+            "url": url,
+            "tools": [],
+            "tools_count": 0,
+            "latency_ms": 0,
+            "error": "Для проверки другого хоста MCP необходимо явно указать новый YOOKASSA_MCP_TOKEN.",
+        }
+    token = explicit_token or (orchestrator.yookassa_bridge.bearer_token or "").strip()
     if not token:
         return {
             "connected": False,
@@ -185,4 +222,5 @@ async def test_yookassa_mcp_connection(req: YooKassaMcpTestRequest) -> Dict[str,
 
 @router.post("/demo/reset", summary="Сбросить демо-БД до чистого начального состояния")
 async def reset_demo_data() -> Dict[str, Any]:
+    require_non_production("demo/reset")
     return await db.reset_demo_database()

@@ -280,7 +280,7 @@ export default function AnalyticsPage() {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
             <div className="rounded-xl border border-subtle bg-[#0A1120] p-3.5 text-xs">
-              <div className="text-vin-muted">Время проценки 5 складов (Было → Стало)</div>
+              <div className="text-vin-muted">Время проценки всех оптовиков по API (Было → Стало)</div>
               <div className="mt-1 text-lg font-bold text-sky-300">25 мин → &lt; 1 сек</div>
               <div className="mt-1 text-[11px] text-vin-muted">
                 Экономия {hoursSavedPerMonth} ч/мес (~{Math.round(hoursSavedPerMonth / safeRoiLifts)} ч на пост) × 600 ₽/ч ={" "}

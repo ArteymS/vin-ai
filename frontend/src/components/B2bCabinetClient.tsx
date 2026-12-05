@@ -230,7 +230,7 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
               <Building2 className="h-3.5 w-3.5" /> Кабинет СТО и автопарков · {cityName}
             </span>
             <h1 className="mt-2 text-2xl font-bold text-vin-text sm:text-3xl">
-              «Одно окно» снабжения вместо 5 порталов оптовиков
+              «Одно окно» снабжения: все оптовые поставщики по API (B2B и B2B2C)
             </h1>
             <p className="mt-1 text-sm text-vin-muted">
               Автоматическая проценка Rossko, Berg, Шате-М, Армтек и ТракПартс, оптовая колонка цен, ЭДО и экспресс-доставка прямо к подъёмнику за {data?.lift_express_sla_hours || 2.5} ч.
