@@ -14,6 +14,7 @@ import {
   Plus,
   Repeat,
   Search,
+  Share2,
   Sparkles,
   Truck,
   Wrench,
@@ -40,6 +41,9 @@ export default function GaragePage() {
 
   const [mileageEdits, setMileageEdits] = useState<Record<string, string>>({});
   const [mileageBusy, setMileageBusy] = useState<Record<string, boolean>>({});
+  const [friendContact, setFriendContact] = useState("");
+  const [referralBusy, setReferralBusy] = useState(false);
+  const [referralCopied, setReferralCopied] = useState(false);
 
   const [vType, setVType] = useState<VehicleType>("passenger");
   const [brand, setBrand] = useState("");
@@ -112,6 +116,31 @@ export default function GaragePage() {
       }
     } finally {
       setDecodingAuto(false);
+    }
+  }
+
+  async function handleClaimReferral() {
+    if (!friendContact.trim()) return;
+    setReferralBusy(true);
+    setSubMsg(null);
+    try {
+      const res = await fetch("/api/v1/garage/referral/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ friend_contact: friendContact.trim() }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.loyalty) setLoyalty(data.loyalty);
+        setSubMsg(
+          data.already_claimed
+            ? `Приглашение для ${friendContact.trim()} уже засчитано ранее.`
+            : `Начислено +${data.awarded_points} Баллов Гаража за приглашение друга ${friendContact.trim()}!`
+        );
+        setFriendContact("");
+      }
+    } finally {
+      setReferralBusy(false);
     }
   }
 
@@ -280,6 +309,56 @@ export default function GaragePage() {
               ))}
             </div>
           ) : null}
+
+          {/* Referral Auto-Club Program (+500 points) */}
+          <div className="mt-3 rounded-xl border border-sky-400/25 bg-[#0A1120]/80 p-3.5 text-xs">
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+              <div>
+                <div className="flex items-center gap-1.5 font-bold text-sky-300">
+                  <Share2 className="h-4 w-4" />
+                  <span>Пригласи друга из автоклуба — по +500 Баллов Гаража обоим</span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-vin-muted">
+                  <span>
+                    Ваш код:{" "}
+                    <code className="rounded bg-[#162442] px-2 py-0.5 font-mono font-bold text-amber-300">
+                      {loyalty.referral_code || "VIN-CLUB-777"}
+                    </code>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(
+                        `https://vin-ai.ru/?ref=${loyalty.referral_code || "VIN-CLUB-777"}`
+                      );
+                      setReferralCopied(true);
+                      setTimeout(() => setReferralCopied(false), 2000);
+                    }}
+                    className="rounded bg-[#162442] px-2 py-0.5 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/20"
+                  >
+                    {referralCopied ? "Ссылка скопирована ✓" : "Скопировать ссылку-приглашение"}
+                  </button>
+                  <span>Приглашено друзей: {loyalty.referrals_count || 0}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  value={friendContact}
+                  onChange={(e) => setFriendContact(e.target.value)}
+                  placeholder="Телефон или @ник друга..."
+                  className="w-48 rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-[11px] text-vin-text"
+                />
+                <button
+                  type="button"
+                  disabled={referralBusy || !friendContact.trim()}
+                  onClick={() => void handleClaimReferral()}
+                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+                >
+                  {referralBusy ? "..." : "Начислить +500 Б"}
+                </button>
+              </div>
+            </div>
+          </div>
         </section>
       ) : null}
 

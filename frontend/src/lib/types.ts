@@ -334,6 +334,9 @@ export interface LoyaltySummary {
   cashback_pct: number;
   max_redeem_pct: number;
   tier_label: string;
+  referral_code?: string;
+  referral_bonus_points?: number;
+  referrals_count?: number;
   history: Array<{
     id: string;
     order_id?: string | null;

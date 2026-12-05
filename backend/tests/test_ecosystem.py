@@ -1102,6 +1102,82 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertIsNotNone(csi_bad.json()["care_resolution"])
         self.assertTrue(csi_bad.json()["care_resolution"]["ticket_id"].startswith("CARE-"))
 
+    def test_16_partial_refund_referral_bulk_b2b_and_tracking(self) -> None:
+        # 1. Part specs Quick View
+        specs_res = self.client.get(
+            "/api/v1/agent/part-specs",
+            params={"article": "150.2952.20", "brand": "Zimmermann", "name": "Диск тормозной передний"},
+        )
+        self.assertEqual(specs_res.status_code, 200)
+        self.assertIn("Германия", specs_res.json()["origin_country"])
+        self.assertGreaterEqual(len(specs_res.json()["specs"]), 3)
+
+        # 2. Public order tracking & PIN
+        trk_res = self.client.get("/api/v1/orders/ORD-2026-8841/tracking")
+        self.assertEqual(trk_res.status_code, 200)
+        trk = trk_res.json()
+        self.assertEqual(len(trk["pickup_pin"]), 4)
+        self.assertEqual(len(trk["timeline"]), 4)
+
+        # 3. Referral program (+500 points, idempotent per friend)
+        before_pts = self.client.get("/api/v1/garage/loyalty").json()["balance_points"]
+        ref1 = self.client.post("/api/v1/garage/referral/claim", json={"friend_contact": "@club_driver_77"})
+        self.assertEqual(ref1.status_code, 200)
+        self.assertEqual(ref1.json()["awarded_points"], 500)
+        self.assertEqual(ref1.json()["loyalty"]["balance_points"], before_pts + 500)
+
+        ref_dup = self.client.post("/api/v1/garage/referral/claim", json={"friend_contact": "@club_driver_77"})
+        self.assertEqual(ref_dup.status_code, 200)
+        self.assertTrue(ref_dup.json()["already_claimed"])
+        self.assertEqual(ref_dup.json()["loyalty"]["balance_points"], before_pts + 500)
+
+        # 4. B2B Bulk wholesale quote
+        bulk_res = self.client.post(
+            "/api/v1/b2b/bulk-quote",
+            json={"lines_text": "W811/80 ; 10\nSP1849 ; 5", "city": "moskva"},
+        )
+        self.assertEqual(bulk_res.status_code, 200)
+        bulk = bulk_res.json()
+        self.assertEqual(bulk["matched_lines"], 2)
+        self.assertEqual(bulk["total_units"], 15)
+        self.assertEqual(bulk["cart"]["profile_type"], "b2b")
+
+        # 5. Partial item-level refund sets status='partially_refunded' (full refund keeps 'refunded')
+        pay_res = self.client.post(
+            "/api/v1/payments/create",
+            json={
+                "tier": "optimum",
+                "payment_method": "sbp",
+                "profile_type": "b2c",
+                "vehicle_type": "passenger",
+                "vehicle_label": "Kia Rio IV (2019)",
+                "city": "moskva",
+                "amount_rub": 5000,
+                "items": [
+                    {"name": "Фильтр MANN", "article": "W811/80", "qty": 1, "unit_price_rub": 1000},
+                    {"name": "Колодки Sangsin", "article": "SP1849", "qty": 1, "unit_price_rub": 4000},
+                ],
+            },
+        )
+        self.assertEqual(pay_res.status_code, 200)
+        pid = pay_res.json()["payment"]["payment_id"]
+        oid = pay_res.json()["order"]["id"]
+        self.client.post(f"/api/v1/payments/{pid}/simulate-webhook?event=payment.succeeded")
+
+        part_ref = self.client.post(
+            "/api/v1/payments/refund",
+            json={
+                "payment_id": pid,
+                "reason": "Лишний фильтр после ТО",
+                "refund_items": [{"name": "Фильтр MANN", "article": "W811/80", "qty": 1, "unit_price_rub": 1000}],
+            },
+        )
+        self.assertEqual(part_ref.status_code, 200)
+        pdata = part_ref.json()
+        self.assertTrue(pdata["is_partial"])
+        self.assertEqual(pdata["refunded_amount_rub"], 1000)
+        self.assertEqual(self.client.get(f"/api/v1/orders/{oid}").json()["payment_status"], "partially_refunded")
+
 
 if __name__ == "__main__":
     unittest.main()

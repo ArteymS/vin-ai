@@ -63,6 +63,16 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
   const [busy1c, setBusy1c] = useState(false);
   const [checkoutCart, setCheckoutCart] = useState<CartBundle | null>(null);
   const [stoLinkCart, setStoLinkCart] = useState<CartBundle | null>(null);
+  const [bulkLinesText, setBulkLinesText] = useState(
+    "W811/80 ; 10\nCUK24013 ; 10\nSP1849 ; 5\n150.2952.20 ; 4"
+  );
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkQuote, setBulkQuote] = useState<{
+    matched_lines: number;
+    total_units: number;
+    estimated_retail_savings_rub: number;
+    cart: CartBundle | null;
+  } | null>(null);
 
   // Multi-tenant client onboarding state ("Настройка под другого клиента за 3 минуты")
   const [tenantCompany, setTenantCompany] = useState("ООО «ТехноБокс Сервис»");
@@ -221,6 +231,23 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
     }
   }
 
+  async function handleBulkQuote() {
+    if (!bulkLinesText.trim()) return;
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/v1/b2b/bulk-quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lines_text: bulkLinesText, city: citySlug }),
+      });
+      if (res.ok) {
+        setBulkQuote(await res.json());
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <section className="vin-card p-5 sm:p-6">
@@ -369,6 +396,100 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Bulk SKU List Wholesale Quote */}
+      <section className="vin-card p-5 space-y-4">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex items-center gap-2 text-base font-bold text-vin-text">
+              <FileSpreadsheet className="h-5 w-5 text-emerald-400" />
+              <span>Быстрый оптовый заказ по списку артикулов (Excel / 1С / текст)</span>
+            </div>
+            <p className="mt-1 text-xs text-vin-muted">
+              Вставьте строки вида <code className="font-mono text-sky-300">АРТИКУЛ ; КОЛИЧЕСТВО</code> — система расценит партию по всем складам API, защитит маржу с НДС 5% и выставит единый счёт ЮKassa.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => void handleBulkQuote()}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+          >
+            {bulkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+            <span>Расценить список по складам</span>
+          </button>
+        </div>
+
+        <textarea
+          rows={4}
+          value={bulkLinesText}
+          onChange={(e) => setBulkLinesText(e.target.value)}
+          placeholder="W811/80 ; 10&#10;CUK24013 ; 10&#10;SP1849 ; 5"
+          className="w-full rounded-xl border border-subtle bg-[#0A1120] p-3 font-mono text-xs text-vin-text focus:border-sky-400 focus:outline-none"
+        />
+
+        {bulkQuote?.cart ? (
+          <div className="space-y-3 rounded-xl border border-emerald-500/35 bg-[#0A1120]/80 p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-emerald-300">
+                Найдено позиций: {bulkQuote.matched_lines} ({bulkQuote.total_units} шт.) · Экономия к рознице: ~
+                {bulkQuote.estimated_retail_savings_rub.toLocaleString("ru-RU")} ₽
+              </span>
+              <span className="text-base font-bold text-vin-text">
+                Итого опт: {bulkQuote.cart.total_rub.toLocaleString("ru-RU")} ₽ (в т.ч. НДС 5%)
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px]">
+                <thead>
+                  <tr className="border-b border-subtle text-vin-muted">
+                    <th className="py-1.5 pr-3">Артикул / Бренд</th>
+                    <th className="py-1.5 pr-3">Наименование</th>
+                    <th className="py-1.5 pr-3">Склад / Срок</th>
+                    <th className="py-1.5 pr-3">Кол-во</th>
+                    <th className="py-1.5 text-right">Сумма (опт)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-subtle/60">
+                  {bulkQuote.cart.items.map((it, i) => (
+                    <tr key={i}>
+                      <td className="py-1.5 pr-3 font-mono text-sky-300">
+                        {it.article} <span className="text-vin-muted">({it.brand})</span>
+                      </td>
+                      <td className="py-1.5 pr-3 text-vin-text">{it.name}</td>
+                      <td className="py-1.5 pr-3 text-vin-muted">
+                        {it.supplier} · {it.delivery_hours} ч
+                      </td>
+                      <td className="py-1.5 pr-3 font-semibold text-vin-text">{it.qty} шт.</td>
+                      <td className="py-1.5 text-right font-bold text-vin-text">
+                        {it.line_total_rub.toLocaleString("ru-RU")} ₽
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setCheckoutCart(bulkQuote.cart)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-vin-accent px-4 py-2 text-xs font-bold text-slate-950 hover:bg-vin-accent-bright"
+              >
+                <CreditCard className="h-3.5 w-3.5" /> Выставить счёт / Оплатить ЮKassa MCP
+              </button>
+              <button
+                type="button"
+                onClick={() => setStoLinkCart(bulkQuote.cart)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+              >
+                <Link2 className="h-3.5 w-3.5" /> Ссылка клиенту СТО
+              </button>
             </div>
           </div>
         ) : null}

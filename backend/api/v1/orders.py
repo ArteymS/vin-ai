@@ -109,3 +109,55 @@ async def submit_order_csi(
     if not res:
         raise HTTPException(status_code=404, detail="Order not found")
     return res
+
+
+@router.get("/{order_id}/tracking", summary="Публичная страница живого трекинга доставки, ПИН-кода приёмки и проверки")
+async def get_order_tracking(order_id: str) -> Dict[str, Any]:
+    order = await db.get_order(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    pickup_pin = "%04d" % ((sum(ord(c) for c in order_id) * 73) % 9000 + 1000)
+    p_status = str(order.get("payment_status") or "pending")
+    d_status = str(order.get("delivery_status") or "awaiting_payment")
+    paid_ok = p_status in ("succeeded", "partially_refunded", "waiting_for_capture")
+    assembling_ok = d_status in ("assembling", "in_transit", "tk_shipping", "ready_for_pickup", "delivered")
+    dispatched_ok = d_status in ("in_transit", "tk_shipping", "ready_for_pickup", "delivered")
+    delivered_ok = d_status in ("ready_for_pickup", "delivered")
+    timeline = [
+        {"step": "Заказ оформлен и зарезервирован", "detail": "VIN-гарантия совместимости активирована", "done": True},
+        {
+            "step": "Оплата и чек 54-ФЗ ЮKassa",
+            "detail": "Статус платежа: %s" % p_status,
+            "done": paid_ok,
+        },
+        {
+            "step": "Проверка Честный ЗНАК и сборка на складе",
+            "detail": "Маркировка DataMatrix сверена перед отгрузкой",
+            "done": assembling_ok,
+        },
+        {
+            "step": "Доставка / Выдача по ПИН-коду",
+            "detail": "%s (%s)" % (order["delivery_method"], order["delivery_eta"]),
+            "done": dispatched_ok or delivered_ok,
+        },
+    ]
+    return {
+        "order_id": order["id"],
+        "vehicle_label": order["vehicle_label"],
+        "city": order["city"],
+        "delivery_method": order["delivery_method"],
+        "delivery_eta": order["delivery_eta"],
+        "delivery_status": d_status,
+        "payment_status": p_status,
+        "tracking_code": order.get("tracking_code") or ("TRK-%s" % order["id"][-4:]),
+        "pickup_pin": pickup_pin,
+        "courier_hub_phone": "+7 (495) 800-55-35",
+        "total_rub": order["total_rub"],
+        "items": order["items"],
+        "timeline": timeline,
+        "checklist": [
+            "Сверьте код маркировки «Честный ЗНАК» и заводскую пломбу на упаковке.",
+            "Назовите курьеру или на пункте выдачи ПИН-код приёмки %s." % pickup_pin,
+            "Если деталь не подойдёт на подъёмнике — возврат через ЮKassa MCP в 1 клик.",
+        ],
+    }

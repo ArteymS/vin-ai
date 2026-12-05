@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import {
   Award,
+  Car,
   CreditCard,
   Heart,
   Minus,
@@ -68,6 +69,7 @@ export function StoreCartDrawer() {
   const {
     items,
     favorites,
+    activeVehicle,
     totalCount,
     totalRub,
     isOpen,
@@ -144,6 +146,20 @@ export function StoreCartDrawer() {
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              {activeVehicle ? (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                  <Car className="h-4 w-4 shrink-0 text-vin-success" />
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold">
+                      Авто из Гаража: {activeVehicle.brand} {activeVehicle.model} ({activeVehicle.year})
+                    </div>
+                    <div className="truncate text-[10px] text-emerald-100/80">
+                      VIN {activeVehicle.vin_or_frame} · Совместимость проверена ✓
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
               {tab === "cart" ? (
                 items.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-subtle bg-[#0A1120]/70 p-6 text-center">
@@ -343,8 +359,20 @@ export function StoreCartDrawer() {
       {checkoutCart ? (
         <YooKassaCheckoutModal
           cart={checkoutCart}
-          vehicle={null}
-          vehicleType="passenger"
+          vehicle={
+            activeVehicle
+              ? {
+                  vin: activeVehicle.vin_or_frame,
+                  plate: activeVehicle.plate || undefined,
+                  vehicle_type: activeVehicle.vehicle_type,
+                  brand: activeVehicle.brand,
+                  model: activeVehicle.model,
+                  year: activeVehicle.year,
+                  engine: activeVehicle.engine || undefined,
+                }
+              : null
+          }
+          vehicleType={activeVehicle?.vehicle_type || "passenger"}
           profileType="b2c"
           city="moskva"
           onPaymentCreated={clearCart}

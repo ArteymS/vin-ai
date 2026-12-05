@@ -33,6 +33,10 @@ export default function OrdersPage() {
   const [careNotices, setCareNotices] = useState<
     Record<string, { ticket_id: string; message: string; replacement_url: string; can_instant_refund?: boolean }>
   >({});
+  const [refundOrder, setRefundOrder] = useState<OrderRecord | null>(null);
+  const [refundChecked, setRefundChecked] = useState<Record<number, boolean>>({});
+  const [refundReason, setRefundReason] = useState<string>("Не подошла позиция на подъёмнике (100% VIN-гарантия)");
+  const [refundBusy, setRefundBusy] = useState(false);
 
   async function loadOrders() {
     setLoading(true);
@@ -87,18 +91,51 @@ export default function OrdersPage() {
     }
   }
 
-  async function handleRefund(paymentId: string) {
-    const res = await fetch("/api/v1/payments/refund", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        payment_id: paymentId,
-        reason: "Возврат позиции через интерфейс заказов VIN.AI",
-      }),
+  function openRefundModal(order: OrderRecord) {
+    const init: Record<number, boolean> = {};
+    order.items.forEach((_, idx) => {
+      init[idx] = idx === 0;
     });
-    if (res.ok) {
-      setActionMsg(`Оформлен возврат средств в ЮKassa MCP по платежу ${paymentId} с чеком возврата 54-ФЗ.`);
-      await loadOrders();
+    setRefundChecked(init);
+    setRefundReason("Не подошла позиция на подъёмнике (100% VIN-гарантия)");
+    setRefundOrder(order);
+  }
+
+  async function submitRefundModal() {
+    if (!refundOrder || !refundOrder.payment_id) return;
+    const chosenItems = refundOrder.items.filter((_, idx) => refundChecked[idx]);
+    if (chosenItems.length === 0) return;
+    const partialSum = chosenItems.reduce(
+      (s, it) => s + Math.max(1, it.qty) * it.unit_price_rub,
+      0
+    );
+    const isAllSelected = chosenItems.length === refundOrder.items.length;
+    const amountRub = isAllSelected ? refundOrder.total_rub : Math.min(refundOrder.total_rub, partialSum);
+
+    setRefundBusy(true);
+    try {
+      const res = await fetch("/api/v1/payments/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          payment_id: refundOrder.payment_id,
+          amount_rub: amountRub,
+          reason: refundReason,
+          refund_items: chosenItems,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setActionMsg(
+          data.is_partial
+            ? `Частичный возврат ${Number(data.refunded_amount_rub).toLocaleString("ru-RU")} ₽ через ЮKassa MCP оформлен с чеком возврата 54-ФЗ.`
+            : `Полный возврат средств по платежу ${refundOrder.payment_id} выполнен в ЮKassa MCP с чеком 54-ФЗ.`
+        );
+        setRefundOrder(null);
+        await loadOrders();
+      }
+    } finally {
+      setRefundBusy(false);
     }
   }
 
@@ -159,6 +196,13 @@ export default function OrdersPage() {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-600/40 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
           <RotateCcw className="h-3.5 w-3.5" /> Возврат выполнен
+        </span>
+      );
+    }
+    if (status === "partially_refunded") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
+          <RotateCcw className="h-3.5 w-3.5" /> Частичный возврат ЮKassa
         </span>
       );
     }
@@ -306,6 +350,12 @@ export default function OrdersPage() {
                 >
                   <FileText className="h-3.5 w-3.5" /> Счёт PDF (НДС 5%)
                 </a>
+                <Link
+                  href={`/track/${encodeURIComponent(order.id)}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-[#0A1120] px-3 py-2 text-xs font-semibold text-sky-200 hover:border-sky-400"
+                >
+                  <Truck className="h-3.5 w-3.5 text-sky-400" /> Трекинг и ПИН-код ↗
+                </Link>
                 {order.payment_status === "waiting_for_capture" && order.payment_id ? (
                   <>
                     <button
@@ -352,13 +402,14 @@ export default function OrdersPage() {
                     </button>
                   </>
                 ) : null}
-                {order.payment_status === "succeeded" && order.payment_id ? (
+                {(order.payment_status === "succeeded" || order.payment_status === "partially_refunded") &&
+                order.payment_id ? (
                   <button
                     type="button"
-                    onClick={() => handleRefund(order.payment_id!)}
+                    onClick={() => openRefundModal(order)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Возврат (ЮKassa MCP)
+                    <RotateCcw className="h-3.5 w-3.5" /> Возврат (поштучно / ЮKassa MCP)
                   </button>
                 ) : null}
               </div>
@@ -488,7 +539,7 @@ export default function OrdersPage() {
                       {careNotices[order.id].can_instant_refund && order.payment_id ? (
                         <button
                           type="button"
-                          onClick={() => void handleRefund(order.payment_id!)}
+                          onClick={() => openRefundModal(order)}
                           className="inline-flex items-center gap-1 rounded-lg border border-red-400/40 bg-red-500/15 px-3 py-1.5 text-[11px] font-semibold text-red-200"
                         >
                           <RotateCcw className="h-3 w-3" /> Мгновенный возврат ЮKassa MCP
@@ -533,6 +584,110 @@ export default function OrdersPage() {
             >
               Закрыть документ
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {refundOrder ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-subtle bg-[#111C33] p-5 space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-vin-text">
+                Возврат позиций заказа {refundOrder.id}
+              </h3>
+              <p className="mt-1 text-xs text-vin-muted">
+                Отметьте конкретные детали для поштучного возврата или выберите все позиции (чек возврата 54-ФЗ в ЮKassa MCP).
+              </p>
+            </div>
+
+            <div className="max-h-56 space-y-2 overflow-y-auto">
+              {refundOrder.items.map((it, idx) => (
+                <label
+                  key={idx}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-subtle bg-[#0A1120] p-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(refundChecked[idx])}
+                      onChange={(e) =>
+                        setRefundChecked((prev) => ({ ...prev, [idx]: e.target.checked }))
+                      }
+                      className="accent-red-400"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-vin-text">{it.name}</div>
+                      <div className="font-mono text-[10px] text-vin-muted">
+                        {it.article} × {it.qty}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-bold text-vin-text">
+                    {(it.unit_price_rub * it.qty).toLocaleString("ru-RU")} ₽
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-vin-muted">Причина возврата</label>
+              <select
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                className="w-full rounded-lg border border-subtle bg-[#0A1120] px-3 py-2 text-xs text-vin-text"
+              >
+                <option value="Не подошла позиция на подъёмнике (100% VIN-гарантия)">
+                  Не подошла позиция на подъёмнике (100% VIN-гарантия)
+                </option>
+                <option value="Осталась лишняя позиция после ТО">
+                  Осталась лишняя позиция после ТО
+                </option>
+                <option value="Повреждение упаковки при транспортировке">
+                  Повреждение упаковки при транспортировке
+                </option>
+              </select>
+            </div>
+
+            {(() => {
+              const sel = refundOrder.items.filter((_, idx) => refundChecked[idx]);
+              const sum =
+                sel.length === refundOrder.items.length
+                  ? refundOrder.total_rub
+                  : Math.min(
+                      refundOrder.total_rub,
+                      sel.reduce((s, it) => s + Math.max(1, it.qty) * it.unit_price_rub, 0)
+                    );
+              return (
+                <div className="flex items-center justify-between rounded-xl bg-[#162442] px-3 py-2 text-xs">
+                  <span className="text-vin-muted">
+                    {sel.length === refundOrder.items.length
+                      ? "Полный возврат:"
+                      : `Частичный возврат (${sel.length} поз.):`}
+                  </span>
+                  <span className="text-base font-bold text-red-300">
+                    {sum.toLocaleString("ru-RU")} ₽
+                  </span>
+                </div>
+              );
+            })()}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setRefundOrder(null)}
+                className="flex-1 rounded-xl border border-subtle bg-[#162442] py-2 text-xs font-semibold text-vin-muted hover:text-vin-text"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                disabled={refundBusy || !refundOrder.items.some((_, i) => refundChecked[i])}
+                onClick={() => void submitRefundModal()}
+                className="flex-1 rounded-xl bg-red-500/85 py-2 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-50"
+              >
+                {refundBusy ? "Оформление..." : "Вернуть через ЮKassa MCP"}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

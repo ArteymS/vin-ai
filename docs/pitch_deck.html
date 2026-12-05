@@ -340,11 +340,11 @@
       </div>
       <div class="arrow">→</div>
       <div class="card-elevated">
-        <div class="card-title emerald">2. LLM-оркестратор</div>
+        <div class="card-title emerald">2. GigaChat + Vision OCR</div>
         <ul class="list" style="font-size: 13px;">
           <li>Intent routing: подбор / счёт / FinOps / возврат</li>
+          <li><b>GigaChat-Pro Vision</b> → резерв <b>Yandex OCR</b> (СТС/VIN)</li>
           <li>Извлечение авто, симптомов и фильтров ЮKassa</li>
-          <li>GigaChat / YandexGPT + deterministic fallback</li>
         </ul>
       </div>
       <div class="arrow">→</div>
@@ -449,9 +449,9 @@
       <div class="card">
         <div class="card-title sky">Кейс 1 · Дефицит СТО (BMW X5 G05)</div>
         <ul class="list">
-          <li>Запрос заказ-наряда в 1 клик.</li>
+          <li>Запрос заказ-наряда в 1 клик + выбор авто из Гаража и Quick View.</li>
           <li>Оригинальный диск BMW недоступен (9 дней) → агент сам заменяет на <b>Zimmermann Coat Z</b> (Москва-Юг, <b>1.6 ч</b>) + датчик износа.</li>
-          <li>Собирает 4 корзины, считает доставку 9 служб по API (Яндекс Доставка, СДЭК, Деловые Линии, ПЭК, Байкал Сервис +50 ₽ сервис) и НДС 5%.</li>
+          <li>Считает доставку <b>9 служб</b> по API (Яндекс, <b>Ozon</b>, СДЭК, ДЛ, <b>ПЭК, Байкал</b>) + запись на установку в СТО.</li>
         </ul>
       </div>
       <div class="card-elevated">
@@ -467,13 +467,13 @@
         <ul class="list">
           <li>LLM вызывает <span class="mono">list_yookassa_payments</span> (<span class="mono">get_payments</span>) и <span class="mono">get_invoice</span> по активным счетам.</li>
           <li>Показывает выручку, долю СБП, зависшие счета и карточки <b>HITL</b>: отправка напоминания «По частям 0%» или возврат средств.</li>
-          <li><b>B2C, B2B и B2B2C в <span class="mono">/b2b</span>:</b> выбор 1 из 4 корзин рознице, оптовый ЭДО-счёт автосервисам и приватная ссылка мастера СТО клиенту (скрывает опт).</li>
+          <li><b>B2C, B2B и B2B2C в <span class="mono">/b2b</span>:</b> витрина + сквозная корзина, пакетный опт по списку артикулов и приватная ссылка мастера СТО.</li>
         </ul>
       </div>
     </div>
 
     <div class="footer">
-      <span>Также в продукте: MAX / Telegram / VK боты с общим контекстом, Автоподписка ТО (save_payment_method) и Антиконтрафакт</span>
+      <span>Также в продукте: MAX / Telegram / VK боты, Баллы Гаража 5% + реферал, петля заботы CSI, поштучный возврат ЮKassa и трекинг с ПИН-кодом</span>
       <span>Слайд 5 / 7</span>
     </div>
   </section>
@@ -579,7 +579,7 @@
         <div class="card" style="background: #0A1120; margin-top: 14px; padding: 14px 16px;">
           <div style="font-size: 13px; color: #6EE7B7; font-weight: 700;">Инженерное качество проверено автоматически:</div>
           <div style="font-size: 13px; color: #CBD5E1; margin-top: 4px;">
-            13/13 unit-тестов · 10/10 smoke-проверок · SSRF/JWT/HMAC/HITL защита · Next.js build 0 ошибок
+            16/16 unit-тестов · 10/10 smoke-проверок · SSRF/JWT/HMAC/HITL защита · Next.js build 0 ошибок
           </div>
         </div>
       </div>

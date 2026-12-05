@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Truck,
   Unlock,
+  Wrench,
   X,
 } from "lucide-react";
 import type {
@@ -109,6 +110,9 @@ export function YooKassaCheckoutModal({
   const [deliveryLoading, setDeliveryLoading] = useState(false);
   const [loyaltyBalance, setLoyaltyBalance] = useState<number>(0);
   const [useBonusPoints, setUseBonusPoints] = useState<boolean>(false);
+  const [bookStoInstall, setBookStoInstall] = useState<boolean>(false);
+  const [partnerSto, setPartnerSto] = useState<string>("СТО «ТехноБокс-Юг» · 1.8 км");
+  const [stoSlot, setStoSlot] = useState<string>("Сегодня 18:30");
 
   const vehicleLabel = vehicle
     ? `${vehicle.brand} ${vehicle.model} (${vehicle.year})`
@@ -122,7 +126,8 @@ export function YooKassaCheckoutModal({
   const activeDeliveryCostRub = selectedCarrier
     ? selectedCarrier.client_price_rub
     : cart.delivery_cost_rub || 0;
-  const baseTotalRub = partsTotalRub + activeDeliveryCostRub;
+  const stoInstallCostRub = profileType === "b2c" && bookStoInstall ? 2400 : 0;
+  const baseTotalRub = partsTotalRub + activeDeliveryCostRub + stoInstallCostRub;
   const maxRedeemRub = Math.min(loyaltyBalance, Math.floor(baseTotalRub * 0.15));
   const appliedBonusRub = useBonusPoints ? maxRedeemRub : 0;
   const activeTotalRub = Math.max(100, baseTotalRub - appliedBonusRub);
@@ -189,6 +194,25 @@ export function YooKassaCheckoutModal({
     setLoading(true);
     setError(null);
     try {
+      const finalItems = stoInstallCostRub > 0
+        ? [
+            ...cart.items,
+            {
+              name: `Установка в ${partnerSto} (${stoSlot})`,
+              brand: "VIN.AI Сервис",
+              article: "STO-INSTALL-1Y",
+              oem_number: "STO-BOOKING",
+              qty: 1,
+              unit_price_rub: stoInstallCostRub,
+              line_total_rub: stoInstallCostRub,
+              supplier: partnerSto,
+              stock_qty: 99,
+              delivery_hours: 1,
+              is_deficit: false,
+              is_upsell: true,
+            },
+          ]
+        : cart.items;
       const res = await fetch("/api/v1/payments/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -199,10 +223,10 @@ export function YooKassaCheckoutModal({
           vehicle_type: vehicleType,
           vehicle_label: vehicleLabel,
           city,
-          delivery_method: activeDeliveryMethod,
-          delivery_eta: activeDeliveryEta,
+          delivery_method: stoInstallCostRub > 0 ? `${partnerSto} · запись ${stoSlot}` : activeDeliveryMethod,
+          delivery_eta: stoInstallCostRub > 0 ? stoSlot : activeDeliveryEta,
           amount_rub: activeTotalRub,
-          items: cart.items,
+          items: finalItems,
           customer_contact: contact,
           inn: method === "b2b_invoice" ? inn : undefined,
           channel: "web",
@@ -354,6 +378,54 @@ export function YooKassaCheckoutModal({
                 </span>
               </div>
             </div>
+
+            {profileType === "b2c" ? (
+              <div className="rounded-xl border border-sky-400/30 bg-[#0A1120]/70 p-3 text-xs space-y-2">
+                <label className="flex cursor-pointer items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={bookStoInstall}
+                      onChange={(e) => setBookStoInstall(e.target.checked)}
+                      className="accent-sky-400"
+                    />
+                    <div>
+                      <div className="flex items-center gap-1.5 font-semibold text-vin-text">
+                        <Wrench className="h-3.5 w-3.5 text-sky-400" />
+                        <span>Деталь + установка в партнёрском СТО (под ключ)</span>
+                      </div>
+                      <div className="text-[10px] text-vin-muted">
+                        Доставим запчасть прямо к вашему приезду на подъёмник · гарантия на детали и работы 1 год
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-bold text-sky-300">+2 400 ₽</span>
+                </label>
+
+                {bookStoInstall ? (
+                  <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                    <select
+                      value={partnerSto}
+                      onChange={(e) => setPartnerSto(e.target.value)}
+                      className="rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-[11px] text-vin-text"
+                    >
+                      <option value="СТО «ТехноБокс-Юг» · 1.8 км">СТО «ТехноБокс-Юг» · 1.8 км</option>
+                      <option value="Бокс «АвтоМастер Про» · 3.1 км">Бокс «АвтоМастер Про» · 3.1 км</option>
+                      <option value="Фирменный пост VIN.AI Сервис">Фирменный пост VIN.AI Сервис</option>
+                    </select>
+                    <select
+                      value={stoSlot}
+                      onChange={(e) => setStoSlot(e.target.value)}
+                      className="rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-[11px] text-vin-text"
+                    >
+                      <option value="Сегодня 18:30">Сегодня 18:30</option>
+                      <option value="Завтра 10:00">Завтра 10:00</option>
+                      <option value="Завтра 14:30">Завтра 14:30</option>
+                    </select>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {loyaltyBalance > 0 && maxRedeemRub > 0 ? (
               <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-xs">

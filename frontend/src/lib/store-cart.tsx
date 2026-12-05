@@ -1,14 +1,18 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { CartBundle, StoreCartItem } from "./types";
+import type { CartBundle, GarageVehicle, StoreCartItem } from "./types";
 
 const CART_STORAGE_KEY = "vinai_store_cart_v1";
 const FAV_STORAGE_KEY = "vinai_store_favs_v1";
+const ACTIVE_VEH_STORAGE_KEY = "vinai_active_vehicle_v1";
 
 interface StoreCartContextValue {
   items: StoreCartItem[];
   favorites: StoreCartItem[];
+  garageVehicles: GarageVehicle[];
+  activeVehicle: GarageVehicle | null;
+  setActiveVehicle: (v: GarageVehicle | null) => void;
   totalCount: number;
   totalRub: number;
   isOpen: boolean;
@@ -29,19 +33,47 @@ const StoreCartContext = createContext<StoreCartContextValue | null>(null);
 export function StoreCartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<StoreCartItem[]>([]);
   const [favorites, setFavorites] = useState<StoreCartItem[]>([]);
+  const [garageVehicles, setGarageVehicles] = useState<GarageVehicle[]>([]);
+  const [activeVehicle, setActiveVehicleState] = useState<GarageVehicle | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let savedVehId: string | null = null;
     try {
       const rawCart = window.localStorage.getItem(CART_STORAGE_KEY);
       if (rawCart) setItems(JSON.parse(rawCart));
       const rawFavs = window.localStorage.getItem(FAV_STORAGE_KEY);
       if (rawFavs) setFavorites(JSON.parse(rawFavs));
+      savedVehId = window.localStorage.getItem(ACTIVE_VEH_STORAGE_KEY);
     } catch {
       // Ignore corrupted localStorage payloads
     } finally {
       setHydrated(true);
+    }
+
+    fetch("/api/v1/garage/vehicles")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: GarageVehicle[]) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setGarageVehicles(list);
+          const matched = savedVehId ? list.find((v) => v.id === savedVehId) : null;
+          setActiveVehicleState(matched || list[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const setActiveVehicle = useCallback((v: GarageVehicle | null) => {
+    setActiveVehicleState(v);
+    try {
+      if (v) {
+        window.localStorage.setItem(ACTIVE_VEH_STORAGE_KEY, v.id);
+      } else {
+        window.localStorage.removeItem(ACTIVE_VEH_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
     }
   }, []);
 
@@ -150,7 +182,9 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
     return {
       tier: "optimum",
       title: `Корзина интернет-магазина (${totalCount} шт.)`,
-      subtitle: "Свободная сборка из каталога и подбора VIN.AI",
+      subtitle: activeVehicle
+        ? `Для ${activeVehicle.brand} ${activeVehicle.model} (${activeVehicle.plate || activeVehicle.vin_or_frame})`
+        : "Свободная сборка из каталога и подбора VIN.AI",
       badge: "Интернет-магазин",
       recommended: true,
       warranty: "100% VIN-гарантия совместимости · 12–24 мес.",
@@ -188,12 +222,15 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
         is_upsell: false,
       })),
     };
-  }, [items, totalCount, totalRub]);
+  }, [items, totalCount, totalRub, activeVehicle]);
 
   const value = useMemo(
     () => ({
       items,
       favorites,
+      garageVehicles,
+      activeVehicle,
+      setActiveVehicle,
       totalCount,
       totalRub,
       isOpen,
@@ -211,6 +248,9 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
     [
       items,
       favorites,
+      garageVehicles,
+      activeVehicle,
+      setActiveVehicle,
       totalCount,
       totalRub,
       isOpen,

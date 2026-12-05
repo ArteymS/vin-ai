@@ -720,6 +720,7 @@ class DatabaseManager:
 
     async def update_payment_and_order_status(self, payment_id: str, new_status: str) -> Optional[Dict[str, Any]]:
         now = _now_iso()
+        existing_order = await self.fetch_one("SELECT delivery_status FROM orders WHERE payment_id = ?", (payment_id,))
         delivery_status = "awaiting_payment"
         if new_status == "waiting_for_capture":
             delivery_status = "hold_reserved_pending"
@@ -729,6 +730,8 @@ class DatabaseManager:
             delivery_status = "canceled"
         elif new_status == "refunded":
             delivery_status = "refunded"
+        elif new_status == "partially_refunded":
+            delivery_status = (existing_order or {}).get("delivery_status") or "assembling"
 
         await self.execute(
             "UPDATE payments SET status = ?, updated_at = ? WHERE payment_id = ?",
@@ -1177,13 +1180,45 @@ class DatabaseManager:
             (unified_user_id,),
         )
         balance = max(0, int((agg or {}).get("total_pts") or 0))
+        ref_agg = await self.fetch_one(
+            "SELECT COUNT(*) AS cnt FROM loyalty_ledger WHERE unified_user_id = ? AND reason LIKE 'Реферальный бонус%'",
+            (unified_user_id,),
+        )
         return {
             "unified_user_id": unified_user_id,
             "balance_points": balance,
             "cashback_pct": 5,
             "max_redeem_pct": 15,
             "tier_label": "Золотой Гараж · 5%" if balance >= 500 else "Старт Гаража · 5%",
+            "referral_code": "VIN-CLUB-777",
+            "referral_bonus_points": 500,
+            "referrals_count": int((ref_agg or {}).get("cnt") or 0),
             "history": rows[:10],
+        }
+
+    async def claim_referral_bonus(self, unified_user_id: str, friend_contact: str) -> Dict[str, Any]:
+        clean_friend = friend_contact.strip()
+        pattern = "%%%s%%" % clean_friend
+        existing = await self.fetch_one(
+            "SELECT id FROM loyalty_ledger WHERE unified_user_id = ? AND reason LIKE 'Реферальный бонус%' AND reason LIKE ? LIMIT 1",
+            (unified_user_id, pattern),
+        )
+        if existing:
+            return {
+                "awarded_points": 0,
+                "already_claimed": True,
+                "loyalty": await self.get_loyalty_summary(unified_user_id),
+            }
+        await self.add_loyalty_entry(
+            unified_user_id=unified_user_id,
+            delta_points=500,
+            reason="Реферальный бонус +500 Б за приглашение %s (автоклуб)" % clean_friend,
+            order_id=None,
+        )
+        return {
+            "awarded_points": 500,
+            "already_claimed": False,
+            "loyalty": await self.get_loyalty_summary(unified_user_id),
         }
 
     async def submit_order_csi_review(

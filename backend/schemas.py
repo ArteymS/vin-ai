@@ -230,6 +230,7 @@ class RefundRequest(BaseModel):
     payment_id: str
     amount_rub: Optional[float] = None
     reason: str = Field(default="Возврат товара по заявке клиента", max_length=255)
+    refund_items: Optional[List[Dict[str, Any]]] = None
 
 
 class OmnichannelSimulateRequest(BaseModel):
@@ -294,3 +295,13 @@ class OrderCsiRequest(BaseModel):
     rating: int = Field(..., ge=1, le=5)
     comment: Optional[str] = Field(default=None, max_length=500)
     issue_type: Optional[Literal["none", "wrong_fitment", "defect", "late_delivery", "other"]] = None
+
+
+class ReferralClaimRequest(BaseModel):
+    friend_contact: str = Field(..., min_length=3, max_length=128)
+    promo_code: Optional[str] = Field(default="VIN-CLUB-777", max_length=32)
+
+
+class BulkQuoteRequest(BaseModel):
+    lines_text: str = Field(..., min_length=2, max_length=8000)
+    city: str = Field(default="moskva", max_length=64)

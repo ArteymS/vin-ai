@@ -641,22 +641,45 @@ async def send_payment_recovery(payment_id: str) -> Dict[str, Any]:
     }
 
 
-@router.post("/refund", summary="Оформить возврат средств через ЮKassa MCP")
+@router.post("/refund", summary="Оформить полный или частичный (поштучный) возврат средств через ЮKassa MCP")
 async def create_payment_refund(
     req: RefundRequest,
     _: None = Depends(require_operator_in_production),
 ) -> Dict[str, Any]:
+    order_row = await db.fetch_one("SELECT * FROM orders WHERE payment_id = ? LIMIT 1", (req.payment_id,))
+    refund_amount = float(req.amount_rub or 0)
+    if refund_amount <= 0 and req.refund_items:
+        refund_amount = sum(
+            max(1, int(it.get("qty") or 1)) * float(it.get("unit_price_rub") or 0)
+            for it in req.refund_items
+        )
+    order_total = float((order_row or {}).get("total_rub") or 0)
+    is_partial = bool(order_total > 0 and 0 < refund_amount < order_total)
+
+    reason = req.reason
+    if req.refund_items:
+        tags = ", ".join(str(i.get("article") or i.get("name") or "") for i in req.refund_items[:5])
+        if tags:
+            reason = "%s [%s]" % (req.reason, tags)
+
     res, call_rec = await orchestrator.yookassa_bridge.call_tool(
         "create_refund",
         {
             "payment_id": req.payment_id,
-            "amount_rub": req.amount_rub or 0,
+            "amount_rub": refund_amount,
             "idempotence_key": "rfnd-%s-%s" % (req.payment_id, uuid.uuid4().hex[:8]),
-            "reason": req.reason,
+            "reason": reason[:255],
         },
     )
-    order = await db.update_payment_and_order_status(req.payment_id, "refunded")
-    return {"refund": res, "order": order, "transport": call_rec.transport}
+    new_status = "partially_refunded" if is_partial else "refunded"
+    order = await db.update_payment_and_order_status(req.payment_id, new_status)
+    return {
+        "refund": res,
+        "order": order,
+        "is_partial": is_partial,
+        "refunded_amount_rub": refund_amount or order_total,
+        "transport": call_rec.transport,
+    }
 
 
 async def _apply_webhook_event(event_payload: Dict[str, Any]) -> Dict[str, Any]:

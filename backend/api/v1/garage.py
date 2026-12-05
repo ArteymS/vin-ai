@@ -11,6 +11,7 @@ from backend.agent_orchestrator import orchestrator
 from backend.database import db
 from backend.schemas import (
     GarageAutoDecodeRequest,
+    ReferralClaimRequest,
     VehicleCreateRequest,
     VehicleMileageUpdateRequest,
 )
@@ -86,3 +87,11 @@ async def update_garage_vehicle_mileage(
     if not updated:
         raise HTTPException(status_code=404, detail="Автомобиль не найден")
     return updated
+
+
+@router.post("/referral/claim", summary="Начислить +500 Баллов Гаража по реферальной программе автоклуба")
+async def claim_garage_referral(
+    req: ReferralClaimRequest,
+    unified_user_id: str = Depends(get_optional_user_id),
+) -> Dict[str, Any]:
+    return await db.claim_referral_bonus(unified_user_id=unified_user_id, friend_contact=req.friend_contact)

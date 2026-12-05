@@ -13,6 +13,7 @@ import {
   FileText,
   Hash,
   Heart,
+  Info,
   Link2,
   Loader2,
   Mic,
@@ -35,11 +36,13 @@ import type {
   CartBundle,
   DecodedVehicle,
   ProfileType,
+  StoreCartItem,
   VehicleType,
 } from "@/lib/types";
 import { AllOffersExplorer } from "./AllOffersExplorer";
 import { AntiCounterfeitWidget } from "./AntiCounterfeitWidget";
 import { McpTracePanel } from "./McpTracePanel";
+import { PartQuickViewModal } from "./PartQuickViewModal";
 import { StoClientLinkModal } from "./StoClientLinkModal";
 import { QUICK_ADD_HITS } from "./StoreCartDrawer";
 import { YooKassaCheckoutModal } from "./YooKassaCheckoutModal";
@@ -120,8 +123,18 @@ export function AiProcurementWorkbench({
     confirmation_url?: string | null;
   } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [quickViewItem, setQuickViewItem] = useState<StoreCartItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { addItem, addBundle, toggleFavorite, isFavorite, openCart } = useStoreCart();
+  const {
+    addItem,
+    addBundle,
+    toggleFavorite,
+    isFavorite,
+    openCart,
+    garageVehicles,
+    activeVehicle,
+    setActiveVehicle,
+  } = useStoreCart();
 
   useEffect(() => {
     if (autoRunDemo) {
@@ -476,6 +489,36 @@ export function AiProcurementWorkbench({
 
       {/* Multimodal Chat Input */}
       <section className="vin-card p-4 sm:p-5">
+        {garageVehicles.length > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-subtle bg-[#0A1120]/75 px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-300">
+              <Car className="h-3.5 w-3.5" /> Моё авто из Гаража:
+            </span>
+            {garageVehicles.map((gv) => {
+              const selected = activeVehicle?.id === gv.id;
+              return (
+                <button
+                  key={gv.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveVehicle(gv);
+                    setVehicleType(gv.vehicle_type);
+                    setIdentifierMode("vin");
+                    setVinInput(gv.vin_or_frame);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                    selected
+                      ? "bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/50"
+                      : "bg-[#162442] text-vin-muted hover:text-vin-text"
+                  }`}
+                >
+                  {gv.brand} {gv.model} {gv.plate ? `· ${gv.plate}` : ""}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         <div className="grid gap-3 md:grid-cols-12">
           <div className="md:col-span-5">
             <div className="mb-1 flex items-center justify-between gap-2">
@@ -755,14 +798,25 @@ export function AiProcurementWorkbench({
                   <span className="text-sm font-bold text-vin-text">
                     {hit.unit_price_rub.toLocaleString("ru-RU")} ₽
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => addItem(hit, true)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 ring-1 ring-sky-400/35 hover:bg-vin-accent hover:text-slate-950"
-                  >
-                    <ShoppingCart className="h-3 w-3" />
-                    <span>+ В корзину</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setQuickViewItem(hit)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-[#162442] px-2 py-1 text-[10px] font-medium text-vin-muted hover:border-sky-400 hover:text-vin-text"
+                      title="Характеристики и OEM"
+                    >
+                      <Info className="h-3 w-3" />
+                      <span>Детали</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addItem(hit, true)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 ring-1 ring-sky-400/35 hover:bg-vin-accent hover:text-slate-950"
+                    >
+                      <ShoppingCart className="h-3 w-3" />
+                      <span>+ В корзину</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -1187,6 +1241,26 @@ export function AiProcurementWorkbench({
                             <button
                               type="button"
                               onClick={() =>
+                                setQuickViewItem({
+                                  id: `${line.article}-${line.supplier}`,
+                                  name: line.name,
+                                  brand: line.brand,
+                                  article: line.article,
+                                  oem_number: line.oem_number,
+                                  qty: line.qty,
+                                  unit_price_rub: line.unit_price_rub,
+                                  supplier: line.supplier,
+                                  delivery_hours: line.delivery_hours,
+                                })
+                              }
+                              className="rounded bg-[#162442] px-1.5 py-0.5 text-[10px] text-vin-muted hover:text-sky-300"
+                              title="Характеристики и допуски"
+                            >
+                              Инфо
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
                                 addItem(
                                   {
                                     id: `${line.article}-${line.supplier}`,
@@ -1391,6 +1465,10 @@ export function AiProcurementWorkbench({
           city={city}
           onClose={() => setStoLinkCart(null)}
         />
+      ) : null}
+
+      {quickViewItem ? (
+        <PartQuickViewModal item={quickViewItem} onClose={() => setQuickViewItem(null)} />
       ) : null}
     </div>
   );
