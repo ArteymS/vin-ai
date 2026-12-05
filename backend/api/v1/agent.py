@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from backend.agent_orchestrator import orchestrator
 from backend.database import db
 from backend.demo_scenarios import DEMO_SCENARIOS
+from backend.llm_provider import enhance_summary_if_configured, get_active_llm_info
 from backend.ocr_service import recognize_document_image
 from backend.schemas import AgentChatRequest, AgentChatResponse, AntiCounterfeitRequest, OcrImageRequest
 from backend.security import get_optional_user_id
@@ -231,8 +232,21 @@ async def verify_part_authenticity(req: AntiCounterfeitRequest) -> Dict[str, Any
         "verify_part_authenticity",
         req.model_dump(),
     )
+    neural_comment = None
+    if get_active_llm_info().get("active_provider") != "deterministic":
+        neural_comment = await enhance_summary_if_configured(
+            prompt=(
+                "Кратко (2 предложения) прокомментируй результат антиконтрафакт-проверки для %s %s: "
+                "вердикт=%s, риск=%s, статус Честный ЗНАК=%s. На что обратить внимание при приёмке."
+                % (req.brand, req.article, res.get("verdict"), res.get("risk_score"), res.get("chestny_znak_status"))
+            ),
+            fallback_text="",
+        ) or None
     return {
-        "verification": res,
+        "verification": {
+            **res,
+            **({"neural_expert_comment": neural_comment} if neural_comment else {}),
+        },
         "mcp_call": {
             "server": call_rec.server_name,
             "tool": call_rec.tool_name,

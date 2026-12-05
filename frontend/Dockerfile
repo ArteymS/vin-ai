@@ -7,6 +7,7 @@ RUN npm install --no-audit --no-fund
 COPY . .
 ARG BACKEND_INTERNAL_URL=http://backend:8000
 ENV BACKEND_INTERNAL_URL=${BACKEND_INTERNAL_URL}
+ENV NEXT_OUTPUT_STANDALONE=1
 RUN npm run build
 
 FROM node:22-alpine AS runner

@@ -10,9 +10,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend.agent_orchestrator import orchestrator
 from backend.config import settings
 from backend.database import db
-from backend.llm_provider import get_active_llm_info
+from backend.llm_provider import (
+    get_active_llm_info,
+    test_live_llm_ping,
+    update_runtime_llm_settings,
+)
 from backend.schemas import (
     Erp1cWorkOrderRequest,
+    LlmRuntimeConfigRequest,
     PricelistImportRequest,
     TenantConfigRequest,
     YooKassaMcpTestRequest,
@@ -30,6 +35,20 @@ router = APIRouter(prefix="/integrations", tags=["1C & External MCP Connector"])
 @router.get("/llm-status", summary="Статус подключённых ИИ-провайдеров (GigaChat / YandexGPT / Qwen / 152-ФЗ)")
 async def get_llm_provider_status() -> Dict[str, Any]:
     return get_active_llm_info()
+
+
+@router.post("/llm/test", summary="Проверить живой ответ активной нейросети (GigaChat / каскад) и измерить задержку")
+async def ping_live_llm() -> Dict[str, Any]:
+    return await test_live_llm_ping()
+
+
+@router.post("/llm/config", summary="Переключить нейросеть / модель / API-ключ в runtime (для демо)")
+async def configure_runtime_llm(
+    req: LlmRuntimeConfigRequest,
+    _: None = Depends(require_operator_in_production),
+) -> Dict[str, Any]:
+    info = update_runtime_llm_settings(req.model_dump())
+    return {"ok": True, "llm": info}
 
 
 @router.get("/suppliers-status", summary="Статус прямых API-подключений оптовиков (Berg / Rossko / Armtek)")

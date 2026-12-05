@@ -10,11 +10,11 @@ import json
 import re
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-from backend.config import settings
+from backend.config import persist_env_var, settings
 
 
 _GIGACHAT_TOKEN_CACHE: Dict[str, Any] = {"token": None, "expires_at": 0.0}
@@ -92,45 +92,52 @@ async def _fetch_gigachat_token() -> Optional[str]:
     return None
 
 
-async def _call_active_llm(
-    system_prompt: str, user_prompt: str, max_tokens: int = 380, temperature: float = 0.2
-) -> Optional[str]:
-    """Unified call across GigaChat, YandexGPT, Cloud.ru Qwen, OpenAI/OpenRouter, and Gemini."""
-    provider = settings.llm_provider
-    if provider == "deterministic":
-        return None
-
+async def _call_single_provider(
+    provider: str,
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int = 380,
+    temperature: float = 0.2,
+) -> Optional[Tuple[str, str, str]]:
+    """Invoke a single configured LLM provider and return (text, provider, model) or None."""
     try:
         if provider == "gigachat" and settings.gigachat_credentials:
             token = await _fetch_gigachat_token()
             if not token:
                 return None
+            model_candidates: List[str] = []
+            for m in (settings.gigachat_model, "GigaChat", "GigaChat-Pro"):
+                if m and m not in model_candidates:
+                    model_candidates.append(m)
             async with httpx.AsyncClient(timeout=15.0, verify=False, trust_env=False) as client:
-                resp = await client.post(
-                    "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
-                    headers={"Authorization": "Bearer %s" % token, "Content-Type": "application/json"},
-                    json={
-                        "model": settings.gigachat_model or "GigaChat-2-Pro",
-                        "temperature": temperature,
-                        "max_tokens": max_tokens,
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                    },
-                )
-                if resp.status_code == 200:
-                    choices = resp.json().get("choices") or []
-                    if choices:
-                        return choices[0].get("message", {}).get("content") or None
+                for model_name in model_candidates:
+                    resp = await client.post(
+                        "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
+                        headers={"Authorization": "Bearer %s" % token, "Content-Type": "application/json"},
+                        json={
+                            "model": model_name,
+                            "temperature": temperature,
+                            "max_tokens": max_tokens,
+                            "messages": [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": user_prompt},
+                            ],
+                        },
+                    )
+                    if resp.status_code == 200:
+                        choices = resp.json().get("choices") or []
+                        txt = (choices[0].get("message", {}).get("content") or "").strip() if choices else ""
+                        if txt:
+                            return txt, "gigachat", model_name
 
         elif provider == "yandexgpt" and settings.yandex_cloud_api_key and settings.yandex_folder_id:
+            model_name = settings.yandex_gpt_model or "yandexgpt/latest"
             async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
                 resp = await client.post(
                     "https://llm.api.cloud.yandex.net/foundationModels/v1/completion",
                     headers={"Authorization": "Api-Key %s" % settings.yandex_cloud_api_key},
                     json={
-                        "modelUri": "gpt://%s/%s" % (settings.yandex_folder_id, settings.yandex_gpt_model or "yandexgpt/latest"),
+                        "modelUri": "gpt://%s/%s" % (settings.yandex_folder_id, model_name),
                         "completionOptions": {
                             "stream": False,
                             "temperature": temperature,
@@ -144,19 +151,21 @@ async def _call_active_llm(
                 )
                 if resp.status_code == 200:
                     alts = resp.json().get("result", {}).get("alternatives") or []
-                    if alts:
-                        return alts[0].get("message", {}).get("text") or None
+                    txt = (alts[0].get("message", {}).get("text") or "").strip() if alts else ""
+                    if txt:
+                        return txt, "yandexgpt", model_name
 
         elif provider in ("cloudru_qwen", "openai"):
             api_key = settings.cloudru_api_key if provider == "cloudru_qwen" else settings.openai_api_key
             base_url = settings.cloudru_base_url if provider == "cloudru_qwen" else settings.openai_base_url
             if api_key:
-                async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
+                model_name = settings.llm_model or ("Qwen/Qwen2.5-72B-Instruct" if provider == "cloudru_qwen" else "gpt-4o-mini")
+                async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
                     resp = await client.post(
                         "%s/chat/completions" % base_url.rstrip("/"),
                         headers={"Authorization": "Bearer %s" % api_key},
                         json={
-                            "model": settings.llm_model,
+                            "model": model_name,
                             "temperature": temperature,
                             "max_tokens": max_tokens,
                             "messages": [
@@ -167,8 +176,9 @@ async def _call_active_llm(
                     )
                     if resp.status_code == 200:
                         choices = resp.json().get("choices") or []
-                        if choices:
-                            return choices[0].get("message", {}).get("content") or None
+                        txt = (choices[0].get("message", {}).get("content") or "").strip() if choices else ""
+                        if txt:
+                            return txt, provider, model_name
 
         elif provider == "gemini" and settings.gemini_api_key:
             model_name = settings.llm_model if "gemini" in (settings.llm_model or "").lower() else "gemini-2.5-flash"
@@ -176,7 +186,7 @@ async def _call_active_llm(
                 "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
                 % (model_name, settings.gemini_api_key)
             )
-            async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
                 resp = await client.post(
                     url,
                     json={
@@ -189,11 +199,149 @@ async def _call_active_llm(
                     cands = resp.json().get("candidates") or []
                     if cands:
                         parts = (cands[0].get("content") or {}).get("parts") or []
-                        if parts:
-                            return parts[0].get("text") or None
+                        txt = (parts[0].get("text") or "").strip() if parts else ""
+                        if txt:
+                            return txt, "gemini", model_name
     except Exception:
         return None
     return None
+
+
+async def _call_active_llm_with_meta(
+    system_prompt: str, user_prompt: str, max_tokens: int = 380, temperature: float = 0.2
+) -> Optional[Tuple[str, str, str]]:
+    """Call primary configured LLM provider and cascade across other configured providers on failure."""
+    primary = settings.llm_provider
+    if primary == "deterministic":
+        return None
+    order: List[str] = []
+    for p in (primary, "gigachat", "openai", "cloudru_qwen", "gemini", "yandexgpt"):
+        if p and p not in order:
+            order.append(p)
+    for prov in order:
+        res = await _call_single_provider(prov, system_prompt, user_prompt, max_tokens=max_tokens, temperature=temperature)
+        if res is not None:
+            return res
+    return None
+
+
+async def _call_active_llm(
+    system_prompt: str, user_prompt: str, max_tokens: int = 380, temperature: float = 0.2
+) -> Optional[str]:
+    """Unified cascading call across GigaChat, YandexGPT, Cloud.ru Qwen, OpenAI/OpenRouter, and Gemini."""
+    res = await _call_active_llm_with_meta(system_prompt, user_prompt, max_tokens=max_tokens, temperature=temperature)
+    return res[0] if res else None
+
+
+async def test_live_llm_ping(prompt: Optional[str] = None) -> Dict[str, Any]:
+    """Run a live LLM health & latency check for the Hackathon Control Center."""
+    t0 = time.perf_counter()
+    info = get_active_llm_info()
+    res = await _call_active_llm_with_meta(
+        system_prompt="Ты ИИ-снабженец автозапчастей VIN.AI. Ответь одним коротким предложением на русском.",
+        user_prompt=prompt or "Кратко подтверди готовность к подбору автозапчастей и работе с ЮKassa MCP.",
+        max_tokens=120,
+        temperature=0.1,
+    )
+    latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+    if res:
+        txt, used_provider, used_model = res
+        return {
+            "ok": True,
+            "used_live_llm": True,
+            "provider": used_provider,
+            "model": used_model,
+            "latency_ms": latency_ms,
+            "reply": txt,
+            "vision_model": settings.gigachat_vision_model,
+            "info": info,
+        }
+    return {
+        "ok": info["active_provider"] == "deterministic",
+        "used_live_llm": False,
+        "provider": info["active_provider"],
+        "model": info["model"],
+        "latency_ms": latency_ms,
+        "reply": "Активен детерминированный MCP-движок (живая LLM не ответила или не настроена).",
+        "vision_model": settings.gigachat_vision_model,
+        "info": info,
+    }
+
+
+def update_runtime_llm_settings(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Switch active LLM provider, model or API key at runtime (and persist in .env outside prod)."""
+    provider = str(data.get("provider") or settings.llm_provider).strip().lower()
+    persist_env = bool(data.get("persist_env", True))
+    model = (data.get("model") or "").strip()
+    api_key = (data.get("api_key") or "").strip()
+    base_url = (data.get("base_url") or "").strip()
+    scope = (data.get("gigachat_scope") or "").strip()
+
+    settings.llm_provider = provider
+    if persist_env:
+        persist_env_var("LLM_PROVIDER", provider)
+
+    if provider == "gigachat":
+        if model:
+            settings.gigachat_model = model
+            if persist_env:
+                persist_env_var("GIGACHAT_MODEL", model)
+        if api_key:
+            settings.gigachat_credentials = api_key
+            _GIGACHAT_TOKEN_CACHE["token"] = None
+            if persist_env:
+                persist_env_var("GIGACHAT_CREDENTIALS", api_key)
+        if scope:
+            settings.gigachat_scope = scope
+            _GIGACHAT_TOKEN_CACHE["token"] = None
+            if persist_env:
+                persist_env_var("GIGACHAT_SCOPE", scope)
+    elif provider == "openai":
+        if model:
+            settings.llm_model = model
+            if persist_env:
+                persist_env_var("LLM_MODEL", model)
+        if api_key:
+            settings.openai_api_key = api_key
+            if persist_env:
+                persist_env_var("OPENAI_API_KEY", api_key)
+        if base_url:
+            settings.openai_base_url = base_url
+            if persist_env:
+                persist_env_var("OPENAI_BASE_URL", base_url)
+    elif provider == "cloudru_qwen":
+        if model:
+            settings.llm_model = model
+            if persist_env:
+                persist_env_var("LLM_MODEL", model)
+        if api_key:
+            settings.cloudru_api_key = api_key
+            if persist_env:
+                persist_env_var("CLOUDRU_API_KEY", api_key)
+        if base_url:
+            settings.cloudru_base_url = base_url
+            if persist_env:
+                persist_env_var("CLOUDRU_BASE_URL", base_url)
+    elif provider == "gemini":
+        if model:
+            settings.llm_model = model
+            if persist_env:
+                persist_env_var("LLM_MODEL", model)
+        if api_key:
+            settings.gemini_api_key = api_key
+            if persist_env:
+                persist_env_var("GEMINI_API_KEY", api_key)
+    elif provider == "yandexgpt":
+        if model:
+            settings.yandex_gpt_model = model
+            if persist_env:
+                persist_env_var("YANDEX_GPT_MODEL", model)
+        if api_key:
+            settings.yandex_cloud_api_key = api_key
+            if persist_env:
+                persist_env_var("YANDEX_CLOUD_API_KEY", api_key)
+
+    return get_active_llm_info()
 
 
 def _deterministic_intent_plan(message: str, context: Dict[str, Any]) -> Dict[str, Any]:

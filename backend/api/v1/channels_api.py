@@ -5,14 +5,16 @@ from __future__ import annotations
 import hmac
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from backend.channels.max_adapter import max_adapter
+from backend.channels.max_poller import max_poller
 from backend.channels.telegram_adapter import telegram_adapter
 from backend.channels.vk_adapter import vk_adapter
 from backend.config import settings
-from backend.schemas import OmnichannelSimulateRequest
+from backend.schemas import MaxBotConnectRequest, OmnichannelSimulateRequest
+from backend.security import require_operator_in_production
 
 router = APIRouter(prefix="/channels", tags=["Omnichannel Bots (MAX, TG, VK)"])
 
@@ -81,6 +83,27 @@ async def vk_webhook(payload: Dict[str, Any] = Body(...)) -> Any:
     if isinstance(res, str):
         return PlainTextResponse(content=res)
     return res
+
+
+@router.get("/max/status", summary="Живой статус фонового бота MAX (platform-api2.max.ru)")
+async def get_max_bot_status() -> Dict[str, Any]:
+    return max_poller.get_status()
+
+
+@router.post("/max/connect", summary="Подключить токен бота MAX и запустить живой Long-Polling без рестарта")
+async def connect_max_bot(
+    req: MaxBotConnectRequest,
+    _: None = Depends(require_operator_in_production),
+) -> Dict[str, Any]:
+    return await max_poller.connect_and_start(req.bot_token, persist_env=req.persist_env)
+
+
+@router.post("/max/disconnect", summary="Остановить фоновый Long-Polling бота MAX")
+async def disconnect_max_bot(
+    _: None = Depends(require_operator_in_production),
+) -> Dict[str, Any]:
+    await max_poller.stop()
+    return {"ok": True, "status": max_poller.get_status()}
 
 
 @router.post("/simulate", summary="Живой симулятор диалога в MAX / Telegram / VK для демонстрации")

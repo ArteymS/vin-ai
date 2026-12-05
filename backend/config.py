@@ -191,3 +191,29 @@ def get_cors_origins_list() -> list[str]:
     if settings.frontend_url and settings.frontend_url.strip() not in origins:
         origins.append(settings.frontend_url.strip())
     return origins or ["http://localhost:3000"]
+
+
+def persist_env_var(key: str, value: str) -> None:
+    """Safely update a key in local .env during non-production setup without logging secrets."""
+    if settings.app_env == "production":
+        return
+    env_path = BASE_DIR / ".env"
+    if not env_path.is_file():
+        return
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+        updated = False
+        out = []
+        prefix = "%s=" % key
+        clean_val = value.replace("\n", "").replace("\r", "").strip()
+        for line in lines:
+            if line.startswith(prefix):
+                out.append("%s%s" % (prefix, clean_val))
+                updated = True
+            else:
+                out.append(line)
+        if not updated:
+            out.append("%s%s" % (prefix, clean_val))
+        env_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    except OSError:
+        pass

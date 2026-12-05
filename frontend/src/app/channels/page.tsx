@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bot,
+  Brain,
+  CheckCircle2,
+  Cpu,
   ExternalLink,
   Loader2,
   MessageSquare,
+  Power,
   Send,
+  ShieldCheck,
   Smartphone,
   Sparkles,
 } from "lucide-react";
@@ -47,6 +52,165 @@ export default function ChannelsPage() {
   const [simResponse, setSimResponse] = useState<Record<string, unknown> | null>(null);
   const [showRawJson, setShowRawJson] = useState(false);
 
+  // Live Control Center state
+  const [maxStatus, setMaxStatus] = useState<{
+    configured: boolean;
+    running: boolean;
+    api_base_url: string;
+    bot_info?: { name?: string; username?: string; url?: string } | null;
+    messages_processed: number;
+    last_error?: string | null;
+  } | null>(null);
+  const [maxTokenInput, setMaxTokenInput] = useState("");
+  const [maxBusy, setMaxBusy] = useState(false);
+  const [maxMsg, setMaxMsg] = useState<string | null>(null);
+
+  const [llmInfo, setLlmInfo] = useState<{
+    active_provider: string;
+    configured: boolean;
+    model: string;
+    rf_152fz_compliant: boolean;
+    available_providers?: Record<string, boolean>;
+  } | null>(null);
+  const [llmPingRes, setLlmPingRes] = useState<{
+    ok: boolean;
+    used_live_llm: boolean;
+    provider: string;
+    model: string;
+    latency_ms: number;
+    reply: string;
+    vision_model?: string;
+  } | null>(null);
+  const [llmBusy, setLlmBusy] = useState(false);
+  const [showLlmConfig, setShowLlmConfig] = useState(false);
+  const [llmProvDraft, setLlmProvDraft] = useState("gigachat");
+  const [llmModelDraft, setLlmModelDraft] = useState("");
+  const [llmKeyDraft, setLlmKeyDraft] = useState("");
+  const [llmBaseUrlDraft, setLlmBaseUrlDraft] = useState("");
+
+  const [ykTestRes, setYkTestRes] = useState<{
+    connected: boolean;
+    url?: string;
+    tools_count: number;
+    latency_ms: number;
+    error?: string | null;
+    tools?: Array<{ name: string }>;
+  } | null>(null);
+  const [ykBusy, setYkBusy] = useState(false);
+
+  async function refreshControlCenter() {
+    const [mRes, lRes] = await Promise.all([
+      fetch("/api/v1/channels/max/status").catch(() => null),
+      fetch("/api/v1/integrations/llm-status").catch(() => null),
+    ]);
+    if (mRes && mRes.ok) {
+      setMaxStatus(await mRes.json());
+    }
+    if (lRes && lRes.ok) {
+      const ld = await lRes.json();
+      setLlmInfo(ld);
+      setLlmProvDraft(ld.active_provider || "gigachat");
+    }
+  }
+
+  useEffect(() => {
+    void refreshControlCenter();
+  }, []);
+
+  async function handleConnectMax() {
+    if (!maxTokenInput.trim()) return;
+    setMaxBusy(true);
+    setMaxMsg(null);
+    try {
+      const res = await fetch("/api/v1/channels/max/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bot_token: maxTokenInput.trim(), persist_env: true }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.status) setMaxStatus(data.status);
+        if (data.ok) {
+          setMaxTokenInput("");
+          const uname = data.status?.bot_info?.username;
+          setMaxMsg(`Бот MAX запущен в реальном времени${uname ? ` (@${uname})` : ""}!`);
+        } else {
+          setMaxMsg(data.error || "Не удалось проверить токен MAX.");
+        }
+      }
+    } finally {
+      setMaxBusy(false);
+    }
+  }
+
+  async function handleDisconnectMax() {
+    setMaxBusy(true);
+    try {
+      const res = await fetch("/api/v1/channels/max/disconnect", { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.status) setMaxStatus(data.status);
+        setMaxMsg("Поллинг MAX остановлен.");
+      }
+    } finally {
+      setMaxBusy(false);
+    }
+  }
+
+  async function handleTestLiveLlm() {
+    setLlmBusy(true);
+    try {
+      const res = await fetch("/api/v1/integrations/llm/test", { method: "POST" });
+      if (res.ok) {
+        setLlmPingRes(await res.json());
+      }
+    } finally {
+      setLlmBusy(false);
+    }
+  }
+
+  async function handleSaveLlmConfig() {
+    setLlmBusy(true);
+    try {
+      const res = await fetch("/api/v1/integrations/llm/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: llmProvDraft,
+          model: llmModelDraft.trim() || undefined,
+          api_key: llmKeyDraft.trim() || undefined,
+          base_url: llmBaseUrlDraft.trim() || undefined,
+          persist_env: true,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLlmInfo(data.llm);
+        setLlmKeyDraft("");
+        setShowLlmConfig(false);
+        await handleTestLiveLlm();
+      }
+    } finally {
+      setLlmBusy(false);
+    }
+  }
+
+  async function handleTestYooKassaMcp() {
+    setYkBusy(true);
+    try {
+      const res = await fetch("/api/v1/integrations/yookassa-mcp/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        setYkTestRes(await res.json());
+      }
+    } finally {
+      setYkBusy(false);
+    }
+  }
+
   async function runSimulator() {
     setSimLoading(true);
     try {
@@ -85,9 +249,253 @@ export default function ChannelsPage() {
         </p>
       </section>
 
+      {/* Live Final Pitch Control Center: MAX Bot + Neural Networks + YooKassa MCP */}
+      <section className="vin-card-elevated p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-vin-text sm:text-lg">
+              Пульт готовности к финальной защите (Live Control Center)
+            </h2>
+            <p className="text-xs text-vin-muted">
+              Подключение живого бота MAX (без белого IP/домена), проверка нейросетей (GigaChat + Vision + резерв) и тест <code className="font-mono text-sky-300">https://mcp.yookassa.ru</code>.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshControlCenter()}
+            className="rounded-xl border border-subtle bg-[#0A1120] px-3 py-1.5 text-xs font-semibold text-sky-300 hover:border-sky-400"
+          >
+            Обновить статусы
+          </button>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          {/* 1. MAX Bot Live Poller */}
+          <div className="rounded-xl border border-subtle bg-[#0A1120]/85 p-4 text-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-bold text-vin-text">
+                <Bot className="h-4 w-4 text-sky-400" /> Живой бот MAX
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  maxStatus?.running
+                    ? "bg-emerald-500/20 text-emerald-300"
+                    : "bg-amber-500/20 text-amber-200"
+                }`}
+              >
+                {maxStatus?.running ? "Онлайн (Long-Polling)" : "Ожидает токен"}
+              </span>
+            </div>
+
+            {maxStatus?.bot_info?.username ? (
+              <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-200">
+                <div>
+                  Бот: <b>{maxStatus.bot_info.name}</b> (@{maxStatus.bot_info.username})
+                </div>
+                <div>
+                  Обработано событий: <b>{maxStatus.messages_processed}</b> · {maxStatus.api_base_url}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-lg bg-[#111C33] p-2.5 text-[11px] text-vin-muted space-y-1">
+                <div>1. В MAX откройте <b>@MasterBot</b> → <code className="text-sky-300">/create</code> или зайдите на <code className="text-sky-300">dev.max.ru</code>.</div>
+                <div>2. Скопируйте «Токен доступа» и вставьте ниже — бот сразу начнёт отвечать на фото СТС, VIN и создавать оплаты ЮKassa!</div>
+              </div>
+            )}
+
+            <div className="flex gap-1.5">
+              <input
+                type="password"
+                value={maxTokenInput}
+                onChange={(e) => setMaxTokenInput(e.target.value)}
+                placeholder="Вставьте MAX_BOT_TOKEN..."
+                className="flex-1 min-w-0 rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 font-mono text-[11px] text-vin-text"
+              />
+              <button
+                type="button"
+                disabled={maxBusy || !maxTokenInput.trim()}
+                onClick={() => void handleConnectMax()}
+                className="shrink-0 rounded-lg bg-vin-accent px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-vin-accent-bright disabled:opacity-50"
+              >
+                {maxBusy ? "..." : "Запустить"}
+              </button>
+              {maxStatus?.running ? (
+                <button
+                  type="button"
+                  disabled={maxBusy}
+                  onClick={() => void handleDisconnectMax()}
+                  className="shrink-0 rounded-lg border border-red-400/40 bg-red-500/15 px-2 py-1.5 text-red-200"
+                  title="Остановить поллинг MAX"
+                >
+                  <Power className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            {maxMsg || maxStatus?.last_error ? (
+              <div className="text-[11px] text-sky-300">{maxMsg || maxStatus?.last_error}</div>
+            ) : null}
+          </div>
+
+          {/* 2. Neural Networks Cascade */}
+          <div className="rounded-xl border border-subtle bg-[#0A1120]/85 p-4 text-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-bold text-vin-text">
+                <Brain className="h-4 w-4 text-emerald-400" /> Нейросети и Vision OCR
+              </span>
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                {llmInfo ? `${llmInfo.active_provider} · ${llmInfo.model}` : "GigaChat"}
+              </span>
+            </div>
+
+            <div className="rounded-lg bg-[#111C33] p-2.5 text-[11px] text-vin-muted space-y-1">
+              <div>• Оркестрация и ответы: <b className="text-vin-text">{llmInfo?.active_provider || "gigachat"}</b> (каскад настроенных LLM → fallback)</div>
+              <div>• Распознавание фото СТС/детали: <b className="text-sky-300">GigaChat-Pro Vision → Yandex OCR</b></div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={llmBusy}
+                onClick={() => void handleTestLiveLlm()}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+              >
+                {llmBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                <span>Тест живого ответа</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLlmConfig((v) => !v)}
+                className="rounded-lg border border-subtle bg-[#162442] px-2.5 py-1.5 text-[11px] font-semibold text-sky-200"
+              >
+                {showLlmConfig ? "Скрыть" : "Сменить ИИ"}
+              </button>
+            </div>
+
+            {showLlmConfig ? (
+              <div className="space-y-1.5 rounded-lg border border-sky-400/30 bg-[#111C33] p-2.5">
+                <select
+                  value={llmProvDraft}
+                  onChange={(e) => setLlmProvDraft(e.target.value)}
+                  className="w-full rounded border border-subtle bg-[#0A1120] px-2 py-1 text-[11px] text-vin-text"
+                >
+                  <option value="gigachat">Sber GigaChat (152-ФЗ РФ)</option>
+                  <option value="openai">OpenAI / OpenRouter / DeepSeek</option>
+                  <option value="cloudru_qwen">Cloud.ru / Qwen</option>
+                  <option value="gemini">Google Gemini</option>
+                  <option value="yandexgpt">YandexGPT</option>
+                  <option value="deterministic">Только локальный MCP-движок</option>
+                </select>
+                <input
+                  value={llmModelDraft}
+                  onChange={(e) => setLlmModelDraft(e.target.value)}
+                  placeholder="Модель (опционально, напр. GigaChat-Pro / gpt-4o-mini)"
+                  className="w-full rounded border border-subtle bg-[#0A1120] px-2 py-1 text-[11px] text-vin-text"
+                />
+                <input
+                  type="password"
+                  value={llmKeyDraft}
+                  onChange={(e) => setLlmKeyDraft(e.target.value)}
+                  placeholder="API Key / Auth Key (если нужно обновить)"
+                  className="w-full rounded border border-subtle bg-[#0A1120] px-2 py-1 font-mono text-[11px] text-vin-text"
+                />
+                <input
+                  value={llmBaseUrlDraft}
+                  onChange={(e) => setLlmBaseUrlDraft(e.target.value)}
+                  placeholder="Base URL (для OpenRouter/DeepSeek, опционально)"
+                  className="w-full rounded border border-subtle bg-[#0A1120] px-2 py-1 font-mono text-[11px] text-vin-text"
+                />
+                <button
+                  type="button"
+                  disabled={llmBusy}
+                  onClick={() => void handleSaveLlmConfig()}
+                  className="w-full rounded-lg bg-vin-accent py-1.5 text-[11px] font-bold text-slate-950"
+                >
+                  Применить и проверить ИИ
+                </button>
+              </div>
+            ) : null}
+
+            {llmPingRes ? (
+              <div
+                className={`rounded-lg border p-2 text-[11px] ${
+                  llmPingRes.used_live_llm
+                    ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
+                    : "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                }`}
+              >
+                <div className="font-semibold">
+                  {llmPingRes.provider} ({llmPingRes.model}) · {llmPingRes.latency_ms} мс
+                </div>
+                <div className="mt-0.5 line-clamp-2">{llmPingRes.reply}</div>
+              </div>
+            ) : null}
+          </div>
+
+          {/* 3. Live YooKassa Official MCP */}
+          <div className="rounded-xl border border-subtle bg-[#0A1120]/85 p-4 text-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-bold text-vin-text">
+                <ShieldCheck className="h-4 w-4 text-sky-400" /> Официальный ЮKassa MCP
+              </span>
+              <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                mcp.yookassa.ru
+              </span>
+            </div>
+
+            <div className="rounded-lg bg-[#111C33] p-2.5 text-[11px] text-vin-muted space-y-1">
+              <div>• Магазин ЮKassa: <b className="font-mono text-vin-text">1550242</b> (Streamable HTTP)</div>
+              <div>• При оплате по СБП / счёту автоматически создаются живые ссылки <code className="text-sky-300">https://yookassa.ru/my/i/...</code></div>
+            </div>
+
+            <button
+              type="button"
+              disabled={ykBusy}
+              onClick={() => void handleTestYooKassaMcp()}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-sky-400/45 bg-sky-500/15 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-vin-accent hover:text-slate-950 disabled:opacity-60"
+            >
+              {ykBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Cpu className="h-3.5 w-3.5" />}
+              <span>Проверить 7 инструментов ЮKassa MCP</span>
+            </button>
+
+            {ykTestRes ? (
+              <div
+                className={`rounded-lg border p-2 text-[11px] ${
+                  ykTestRes.connected
+                    ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
+                    : "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                }`}
+              >
+                {ykTestRes.connected ? (
+                  <>
+                    <div className="flex items-center gap-1 font-semibold">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Подключено: {ykTestRes.tools_count} инструментов · {ykTestRes.latency_ms} мс
+                    </div>
+                    {ykTestRes.tools ? (
+                      <div className="mt-0.5 font-mono text-[10px] text-sky-200">
+                        {ykTestRes.tools.map((t) => t.name).join(", ")}
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <div>{ykTestRes.error || "Локальный MCP-симулятор активен"}</div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
       {/* Messenger Bot Cards with QR */}
       <section className="grid gap-4 lg:grid-cols-3">
-        {BOTS.map((bot) => (
+        {BOTS.map((bot) => {
+          const liveMaxUrl =
+            bot.id === "max" && maxStatus?.bot_info?.url ? maxStatus.bot_info.url : bot.url;
+          const liveMaxHandle =
+            bot.id === "max" && maxStatus?.bot_info?.username
+              ? `@${maxStatus.bot_info.username}`
+              : bot.handle;
+          return (
           <div key={bot.id} className="vin-card flex flex-col justify-between p-5">
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -96,25 +504,26 @@ export default function ChannelsPage() {
                   {bot.name}
                 </span>
                 <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
-                  {bot.badge}
+                  {bot.id === "max" && maxStatus?.running ? "Live Online ✓" : bot.badge}
                 </span>
               </div>
               <p className="mt-2 text-xs leading-relaxed text-vin-muted">{bot.desc}</p>
               <div className="mt-4 flex justify-center">
-                <QrMatrix seed={bot.url} size={120} label={bot.handle} />
+                <QrMatrix seed={liveMaxUrl} size={120} label={liveMaxHandle} />
               </div>
             </div>
             <a
-              href={bot.url}
+              href={liveMaxUrl}
               target="_blank"
               rel="noreferrer"
               className="mt-4 flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/10 py-2.5 text-xs font-semibold text-sky-300 transition hover:bg-vin-accent hover:text-slate-950"
             >
-              <span>Открыть {bot.handle}</span>
+              <span>Открыть {liveMaxHandle}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
-        ))}
+          );
+        })}
       </section>
 
       {/* Interactive Omnichannel Adapter Simulator */}
@@ -239,7 +648,7 @@ export default function ChannelsPage() {
             Интерактивный MCP Live Inspector (Streamable HTTP JSON-RPC 2.0)
           </h2>
           <p className="mt-0.5 text-xs text-vin-muted">
-            Прямая проверка протокола Model Context Protocol (<code className="font-mono text-sky-300">initialize</code>, 20 инструментов <code className="font-mono text-sky-300">tools/list</code> и вызовы <code className="font-mono text-sky-300">tools/call</code>).
+            Прямая проверка протокола Model Context Protocol (<code className="font-mono text-sky-300">initialize</code>, 23 инструмента <code className="font-mono text-sky-300">tools/list</code> и вызовы <code className="font-mono text-sky-300">tools/call</code>).
           </p>
         </div>
         <McpLiveInspector />

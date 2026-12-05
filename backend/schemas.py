@@ -305,3 +305,17 @@ class ReferralClaimRequest(BaseModel):
 class BulkQuoteRequest(BaseModel):
     lines_text: str = Field(..., min_length=2, max_length=8000)
     city: str = Field(default="moskva", max_length=64)
+
+
+class MaxBotConnectRequest(BaseModel):
+    bot_token: str = Field(..., min_length=8, max_length=512)
+    persist_env: bool = True
+
+
+class LlmRuntimeConfigRequest(BaseModel):
+    provider: Literal["gigachat", "openai", "cloudru_qwen", "gemini", "yandexgpt", "deterministic"]
+    model: Optional[str] = Field(default=None, max_length=128)
+    api_key: Optional[str] = Field(default=None, max_length=512)
+    base_url: Optional[str] = Field(default=None, max_length=255)
+    gigachat_scope: Optional[str] = Field(default=None, max_length=64)
+    persist_env: bool = True

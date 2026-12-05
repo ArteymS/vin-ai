@@ -1178,6 +1178,68 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertEqual(pdata["refunded_amount_rub"], 1000)
         self.assertEqual(self.client.get(f"/api/v1/orders/{oid}").json()["payment_status"], "partially_refunded")
 
+    def test_17_max_poller_https_links_and_llm_cascade(self) -> None:
+        from unittest.mock import patch
+        import httpx
+        from backend.channels.max_adapter import max_adapter
+        from backend.channels.max_poller import max_poller
+
+        # 1. Welcome payload + demo callback + HTTPS-only link button guardrail
+        welcome = max_adapter.build_welcome_payload()
+        btns = welcome["attachments"][0]["payload"]["buttons"]
+        self.assertEqual(len(btns), 4)
+
+        demo_cb = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={
+                "update_type": "message_callback",
+                "callback": {"callback_id": "cb_demo_1", "user": {"user_id": 5001}, "payload": "demo:b2b_sto_urgent_bmw"},
+            },
+        )
+        self.assertEqual(demo_cb.status_code, 200)
+        cb_body = demo_cb.json()
+        self.assertEqual(cb_body["callback_id"], "cb_demo_1")
+        # Default FRONTEND_URL=http://localhost:3000 must NOT emit an invalid http:// type='link' button
+        kb_btns = cb_body["max_api_payload"]["attachments"][0]["payload"]["buttons"]
+        for row in kb_btns:
+            for b in row:
+                if b.get("type") == "link":
+                    self.assertTrue(str(b.get("url") or "").startswith("https://"))
+
+        # 2. MAX status endpoint + mocked verify_token against platform-api2.max.ru
+        st = self.client.get("/api/v1/channels/max/status")
+        self.assertEqual(st.status_code, 200)
+        self.assertIn("running", st.json())
+
+        real_client = httpx.AsyncClient
+
+        def _max_me_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/me") and request.headers.get("Authorization") == "max_secret_tok":
+                return httpx.Response(200, json={"user_id": 777, "first_name": "VIN.AI Bot", "username": "vinai_test_bot"})
+            return httpx.Response(401, text="Unauthorized")
+
+        class _MockMaxClient(real_client):
+            def __init__(self, *args, **kwargs):
+                kwargs["transport"] = httpx.MockTransport(_max_me_handler)
+                super().__init__(*args, **kwargs)
+
+        async def _verify() -> None:
+            with patch("backend.channels.max_poller.httpx.AsyncClient", _MockMaxClient):
+                res = await max_poller.verify_token("max_secret_tok")
+                self.assertTrue(res["ok"])
+                self.assertEqual(res["bot"]["username"], "vinai_test_bot")
+                self.assertEqual(res["bot"]["url"], "https://max.ru/vinai_test_bot")
+
+        asyncio.run(_verify())
+        # Reset bot_info mock side-effect
+        max_poller.bot_info = None
+
+        # 3. LLM ping endpoint works cleanly (live or deterministic fallback in test sandbox)
+        ping = self.client.post("/api/v1/integrations/llm/test")
+        self.assertEqual(ping.status_code, 200)
+        self.assertIn("latency_ms", ping.json())
+        self.assertIn("provider", ping.json())
+
 
 if __name__ == "__main__":
     unittest.main()

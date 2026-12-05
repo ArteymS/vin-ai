@@ -187,6 +187,11 @@ export function AntiCounterfeitWidget() {
                 </div>
               </div>
               <p className="mt-1.5 text-vin-text">{result.recommendation}</p>
+              {result.neural_expert_comment ? (
+                <div className="mt-2 rounded-lg border border-sky-400/30 bg-sky-500/10 p-2 text-[11px] text-sky-200">
+                  <b>Комментарий нейросети VIN.AI:</b> {result.neural_expert_comment}
+                </div>
+              ) : null}
               <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
                 {result.checks.map((c, idx) => (
                   <div key={idx} className="rounded-lg bg-[#0A1120]/80 p-2">

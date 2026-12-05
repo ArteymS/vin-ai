@@ -368,6 +368,7 @@ export interface AntiCounterfeitResult {
   chestny_znak_status: string;
   checks: Array<{ title: string; status: string; detail: string }>;
   recommendation: string;
+  neural_expert_comment?: string | null;
 }
 
 export interface StoPaymentLinkPublic {

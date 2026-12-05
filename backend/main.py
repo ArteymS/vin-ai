@@ -9,6 +9,7 @@ from fastapi import Body, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.agent_orchestrator import orchestrator
+from backend.channels.max_poller import max_poller
 from backend.api.v1 import (
     agent,
     analytics,
@@ -33,7 +34,9 @@ from mcp_servers.yookassa_mcp import yookassa_mcp_server
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await db.init()
+    await max_poller.start_if_configured()
     yield
+    await max_poller.stop()
     await db.close()
 
 
