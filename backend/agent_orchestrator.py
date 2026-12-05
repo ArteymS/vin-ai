@@ -380,12 +380,84 @@ class AgentOrchestrator:
             )
             trace_records.append(
                 self._to_trace_step(
-                    step=3,
+                    step=len(trace_records) + 1,
                     rec=rec3,
                     summary="Статус платежа %s: %s" % (target_pid, checked_payment.get("status")),
                     decision="Проверен статус платежа и фискализация чека 54-ФЗ",
                 )
             )
+
+        # Autonomous reconciliation of pending invoices/payments via live YooKassa MCP
+        pending_invoices: List[Dict[str, Any]] = []
+        seen_pending_ids = set()
+        pending_rows = await db.fetch_all(
+            """
+            SELECT o.id AS order_id, o.payment_id, o.vehicle_label, o.total_rub,
+                   o.payment_method, o.channel, o.created_at, p.confirmation_url
+            FROM orders o
+            LEFT JOIN payments p ON p.payment_id = o.payment_id
+            WHERE o.payment_status = 'pending' AND o.payment_id IS NOT NULL
+            ORDER BY o.created_at DESC
+            LIMIT 5
+            """
+        )
+        for idx, row in enumerate(pending_rows):
+            pid = str(row.get("payment_id") or "").strip()
+            if not pid:
+                continue
+            row_status = "pending"
+            conf_url = row.get("confirmation_url")
+            if idx < 3 and len(pid) in (36, 39):
+                live_st, rec_inv = await self.yookassa_bridge.call_tool(
+                    "check_payment_status",
+                    {"payment_id": pid},
+                )
+                row_status = str(live_st.get("status") or "pending").lower()
+                conf_url = live_st.get("confirmation_url") or conf_url
+                trace_records.append(
+                    self._to_trace_step(
+                        step=len(trace_records) + 1,
+                        rec=rec_inv,
+                        summary="Сверка счёта %s (%s): статус %s"
+                        % (row.get("order_id"), pid[:14], row_status),
+                        decision="Автономная сверка зависшего счёта через ЮKassa MCP",
+                    )
+                )
+                if row_status in ("succeeded", "canceled", "refunded"):
+                    await db.update_payment_and_order_status(pid, row_status)
+                    continue
+            seen_pending_ids.add(pid)
+            pending_invoices.append(
+                {
+                    "payment_id": pid,
+                    "order_id": str(row.get("order_id") or pid),
+                    "vehicle_label": row.get("vehicle_label") or "",
+                    "amount_rub": int(row.get("total_rub") or 0),
+                    "payment_method": str(row.get("payment_method") or "sbp"),
+                    "status": row_status,
+                    "confirmation_url": conf_url,
+                    "channel": str(row.get("channel") or "web"),
+                    "created_at": str(row.get("created_at") or ""),
+                }
+            )
+
+        for p_item in pay_res.get("payments") or []:
+            pid = str(p_item.get("payment_id") or "")
+            if p_item.get("status") == "pending" and pid and pid not in seen_pending_ids:
+                seen_pending_ids.add(pid)
+                pending_invoices.append(
+                    {
+                        "payment_id": pid,
+                        "order_id": str(p_item.get("order_id") or pid[:12]),
+                        "vehicle_label": str(p_item.get("description") or ""),
+                        "amount_rub": int(p_item.get("amount_rub") or 0),
+                        "payment_method": str(p_item.get("payment_method") or "smart_payment"),
+                        "status": "pending",
+                        "confirmation_url": p_item.get("confirmation_url"),
+                        "channel": "yookassa",
+                        "created_at": str(p_item.get("created_at") or ""),
+                    }
+                )
 
         hitl_action = None
         if llm_plan.get("intent") == "refund_request" and target_pid:
@@ -401,6 +473,24 @@ class AgentOrchestrator:
                 "order_id": (matched_pay or {}).get("order_id") or (checked_payment or {}).get("order_id"),
                 "amount_rub": (matched_pay or {}).get("amount_rub") or 0,
                 "reason": "Возврат согласован с оператором VIN.AI через ИИ-ассистента",
+                "requires_confirmation": True,
+            }
+        elif llm_plan.get("intent") == "payment_analytics" and pending_invoices:
+            top_inv = pending_invoices[0]
+            top_amt = int(top_inv.get("amount_rub") or 0)
+            per_part = max(1, int(round(top_amt / 4.0))) if top_amt > 0 else 0
+            hitl_action = {
+                "type": "payment_recovery",
+                "title": "Вернуть брошенный платёж (Payment Recovery · HITL)",
+                "description": (
+                    "Заказ %s на %s ₽ ожидает оплаты (или доступен в рассрочку «По частям» 4 × %s ₽). "
+                    "Подтвердите отправку клиенту ссылки ЮKassa."
+                    % (top_inv["order_id"], top_amt, per_part)
+                ),
+                "payment_id": top_inv["payment_id"],
+                "order_id": top_inv["order_id"],
+                "amount_rub": top_amt,
+                "confirmation_url": top_inv.get("confirmation_url"),
                 "requires_confirmation": True,
             }
 
@@ -422,7 +512,12 @@ class AgentOrchestrator:
                 ref_res.get("total_refunded_rub", 0),
             )
         )
-        if hitl_action:
+        if pending_invoices:
+            fallback_summary += (
+                "\n\nНайдено незавершённых счетов на сверке: %d (на сумму %s ₽) — готов сценарий Payment Recovery."
+                % (len(pending_invoices), sum(int(i.get("amount_rub") or 0) for i in pending_invoices))
+            )
+        if hitl_action and hitl_action.get("type") == "refund":
             fallback_summary += "\n\nТребуется подтверждение человека (HITL): подготовлен возврат по платежу %s." % target_pid
 
         assistant_message = await synthesize_finops_answer(
@@ -454,6 +549,7 @@ class AgentOrchestrator:
             "refunds_summary": {k: v for k, v in ref_res.items() if k != "refunds"},
             "refunds": ref_res.get("refunds") or [],
             "checked_payment": checked_payment,
+            "pending_invoices": pending_invoices,
         }
 
         await db.save_chat_session(

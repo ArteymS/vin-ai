@@ -551,11 +551,77 @@ async def get_yookassa_refunds_history(
 
 @router.get("/{payment_id}/status", summary="Проверить статус платежа через ЮKassa MCP")
 async def get_payment_status(payment_id: str) -> Dict[str, Any]:
-    res, _ = await orchestrator.yookassa_bridge.call_tool(
+    res, call_rec = await orchestrator.yookassa_bridge.call_tool(
         "check_payment_status",
         {"payment_id": payment_id},
     )
-    return res
+    out = dict(res)
+    out["transport"] = call_rec.transport
+    new_status = str(out.get("status") or "").lower()
+    if new_status in ("succeeded", "canceled", "waiting_for_capture", "refunded"):
+        update_sandbox_payment_status(payment_id, new_status)
+        synced_order = await db.update_payment_and_order_status(payment_id, new_status)
+        out["synced_order"] = synced_order
+        if new_status == "succeeded" and synced_order:
+            await PushNotificationService.notify_order_status(
+                unified_user_id=synced_order["unified_user_id"],
+                order_id=synced_order["id"],
+                title="VIN.AI · Оплата ЮKassa %s подтверждена" % synced_order["id"],
+                body="Статус: succeeded (%s ₽). Доставка: %s"
+                % (synced_order["total_rub"], synced_order["delivery_method"]),
+            )
+    return out
+
+
+@router.post(
+    "/{payment_id}/send-recovery",
+    summary="Отправить напоминание на оплату с живой ссылкой ЮKassa и «По частям» (HITL)",
+)
+async def send_payment_recovery(payment_id: str) -> Dict[str, Any]:
+    order = await db.fetch_one("SELECT * FROM orders WHERE payment_id = ? LIMIT 1", (payment_id,))
+    pay_row = await db.fetch_one("SELECT * FROM payments WHERE payment_id = ? LIMIT 1", (payment_id,))
+
+    conf_url = (pay_row or {}).get("confirmation_url")
+    amount_rub = int(
+        (order or {}).get("total_rub")
+        or (pay_row or {}).get("amount_rub")
+        or 0
+    )
+    if not order or not conf_url or amount_rub <= 0:
+        mcp_res, _ = await orchestrator.yookassa_bridge.call_tool(
+            "check_payment_status",
+            {"payment_id": payment_id},
+        )
+        conf_url = conf_url or mcp_res.get("confirmation_url")
+        if amount_rub <= 0:
+            amount_rub = int(round(float((mcp_res.get("amount") or {}).get("value") or 0)))
+
+    order_id = (order or {}).get("id") or payment_id[:16]
+    channel = (order or {}).get("channel") or "web"
+    unified_user_id = (order or {}).get("unified_user_id") or "usr_demo_unified_01"
+    per_part = max(1, int(round(amount_rub / 4.0))) if amount_rub > 0 else 0
+    link_str = conf_url or ("%s/orders" % settings.frontend_url.rstrip("/"))
+    recovery_msg = (
+        "Заказ %s ожидает оплаты (%s ₽). Оплатите по ссылке ЮKassa (СБП / Карта): %s "
+        "или оформите «По частям» (4 × %s ₽ без переплаты)."
+        % (order_id, amount_rub, link_str, per_part)
+    )
+    pushes = await PushNotificationService.notify_order_status(
+        unified_user_id=unified_user_id,
+        order_id=order_id,
+        title="VIN.AI · Напоминание об оплате %s" % order_id,
+        body=recovery_msg,
+    )
+    return {
+        "ok": True,
+        "payment_id": payment_id,
+        "order_id": order_id,
+        "amount_rub": amount_rub,
+        "confirmation_url": conf_url,
+        "channel": channel,
+        "message": recovery_msg,
+        "pushes": pushes,
+    }
 
 
 @router.post("/refund", summary="Оформить возврат средств через ЮKassa MCP")

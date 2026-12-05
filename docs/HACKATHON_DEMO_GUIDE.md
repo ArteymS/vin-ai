@@ -1,6 +1,7 @@
 # Гайд к 3-минутной защите VIN.AI + 2 минуты Q&A (Хакатон ЮKassa MCP)
 
 > **Трек 1 («ИИ внутри бизнеса»)** + готовый мультитенант-режим интегратора.
+> Готовая презентация на защиту: [VINAI_Hackathon_Pitch.pdf](VINAI_Hackathon_Pitch.pdf) ([исходник HTML](pitch_deck.html)).
 > Перед выходом на сцену выполните `./scripts/start_demo.sh --reset-db` и откройте `http://localhost:3000`.
 
 ---

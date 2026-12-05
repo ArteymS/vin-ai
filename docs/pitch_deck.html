@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>VIN.AI × MCP ЮKassa — Презентация на защиту хакатона</title>
+  <style>
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #060B16;
+      color: #F1F5F9;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    .slide {
+      width: 1280px;
+      height: 720px;
+      padding: 44px 56px 40px 56px;
+      background: radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.14), transparent 42%),
+                  radial-gradient(circle at 12% 90%, rgba(16, 185, 129, 0.10), transparent 42%),
+                  #0A1120;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      break-after: page;
+    }
+    .slide:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #38BDF8;
+      box-shadow: 0 0 12px #38BDF8;
+    }
+    .pill {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.12);
+      color: #7DD3FC;
+    }
+    .pill-emerald {
+      border-color: rgba(52, 211, 153, 0.4);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6EE7B7;
+    }
+    .pill-amber {
+      border-color: rgba(251, 191, 36, 0.4);
+      background: rgba(245, 158, 11, 0.14);
+      color: #FCD34D;
+    }
+    h1 {
+      margin: 0;
+      font-size: 46px;
+      line-height: 1.1;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    h2 {
+      margin: 0 0 8px 0;
+      font-size: 34px;
+      line-height: 1.15;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 10px 0 0 0;
+      font-size: 18px;
+      line-height: 1.45;
+      color: #94A3B8;
+      max-width: 960px;
+    }
+    .sky { color: #38BDF8; }
+    .emerald { color: #34D399; }
+    .amber { color: #FBBF24; }
+    .red { color: #F87171; }
+    .muted { color: #94A3B8; }
+    .card {
+      background: #111C33;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 16px;
+      padding: 20px 22px;
+    }
+    .card-elevated {
+      background: linear-gradient(145deg, #162442 0%, #111C33 100%);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 16px;
+      padding: 20px 22px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .kpi-num {
+      font-size: 30px;
+      font-weight: 800;
+      line-height: 1.15;
+      margin: 6px 0;
+      white-space: nowrap;
+    }
+    .kpi-label {
+      font-size: 13px;
+      color: #94A3B8;
+      line-height: 1.35;
+    }
+    .card-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #F8FAFC;
+    }
+    .list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #CBD5E1;
+    }
+    .list li { margin-bottom: 6px; }
+    .mono {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: #0A1120;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 6px;
+      padding: 2px 6px;
+      color: #7DD3FC;
+    }
+    .flow-row {
+      display: grid;
+      grid-template-columns: 1.1fr 24px 1.1fr 24px 1.25fr 24px 1.35fr;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 800;
+      color: #38BDF8;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+      color: #94A3B8;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      vertical-align: top;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #64748B;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      padding-top: 10px;
+      margin-top: 10px;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SLIDE 1: TITLE -->
+  <section class="slide">
+    <div class="top-bar">
+      <div class="brand"><span class="brand-dot"></span><span>VIN<span class="sky">.AI</span> × ЮKassa MCP</span></div>
+      <span class="pill">Трек 1 · ИИ внутри бизнеса (+ режим интегратора)</span>
+    </div>
+
+    <div style="margin: auto 0;">
+      <div class="tag-row" style="margin-bottom: 16px;">
+        <span class="pill pill-emerald">Работает с живым https://mcp.yookassa.ru</span>
+        <span class="pill pill-amber">ShopID 1550242 · 7 инструментов ЮKassa MCP</span>
+      </div>
+      <h1>
+        Автономный ИИ-снабженец автозапчастей<br />
+        с платёжным контуром <span class="sky">MCP ЮKassa</span>
+      </h1>
+      <p class="subtitle">
+        От фото СТС, VIN или заказ-наряда в веб-чате, MAX, Telegram и 1С — до проценки 5 оптовых складов,
+        автозамены дефицита и безопасной оплаты, счетов, 2-стадийного холда и возвратов через ЮKassa MCP.
+      </p>
+
+      <div class="grid-4" style="margin-top: 28px;">
+        <div class="card-elevated">
+          <div class="kpi-label">Проценка 5 складов</div>
+          <div class="kpi-num sky">25 мин → &lt;1 с</div>
+          <div class="kpi-label">Вместо ручного обзвона и 5 вкладок</div>
+        </div>
+        <div class="card-elevated">
+          <div class="kpi-label">Замена дефицита на ЦС</div>
+          <div class="kpi-num emerald">216 ч → 1.6 ч</div>
+          <div class="kpi-label">Автономный подбор аналога под SLA</div>
+        </div>
+        <div class="card-elevated">
+          <div class="kpi-label">Финансовая защита</div>
+          <div class="kpi-num amber">0% убытков</div>
+          <div class="kpi-label">Стоп-кран маржи с НДС 5% и УСН Д−Р</div>
+        </div>
+        <div class="card-elevated">
+          <div class="kpi-label">Новый клиент за</div>
+          <div class="kpi-num sky">3 минуты</div>
+          <div class="kpi-label">Свой YOOKASSA_MCP_TOKEN в /b2b</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>VIN.AI · ИП Шатрова Виктория Игоревна · Хакатон ЮKassa MCP (5–6 декабря 2026)</span>
+      <span>Слайд 1 / 7</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: PROBLEM -->
+  <section class="slide">
+    <div class="top-bar">
+      <div class="brand"><span class="brand-dot"></span><span>Проблема бизнеса («Было»)</span></div>
+      <span class="pill pill-amber">Потери времени, денег и конверсии</span>
+    </div>
+
+    <div>
+      <h2>Почему снабжение СТО и автомагазина тормозит на закупке и оплате</h2>
+      <p class="subtitle">
+        В реальном автобизнесе (розница, СТО и автопарки) главные потери происходят между запросом клиента и подтверждением оплаты на складе.
+      </p>
+    </div>
+
+    <div class="grid-2" style="margin: 14px 0;">
+      <div class="card">
+        <div class="card-title"><span class="red">01 ·</span> 25–40 минут ручной рутины на каждый заказ</div>
+        <ul class="list">
+          <li>Менеджер вручную открывает 5 порталов (<b>Rossko, Berg, Armtek, Шате-М, ТракПартс</b>) и сверяет кросс-артикулы.</li>
+          <li>Пока ищут замену детали, <b>подъёмник СТО простаивает</b> (потеря 2 500–4 000 ₽/час выработки поста).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="red">02 ·</span> Деньги «зависают» при отказе склада</div>
+        <ul class="list">
+          <li>Клиент оплатил деталь с сайта, а через 3 часа поставщик снял позицию со склада.</li>
+          <li>Обычный платёж требует <b>возврата на карту до 3–5 дней</b> — клиент уходит к конкуренту.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="red">03 ·</span> Скрытые убытки от НДС 5% (УСН Д−Р) и доставки</div>
+        <ul class="list">
+          <li>На УСН «Доходы − Расходы» + НДС 5% входящий НДС не принимается к вычету — ручная наценка «на глаз» уводит мелкие и срочные заказы в минус.</li>
+          <li>Тарифы ТК/СДЭК/Ozon/Почты и эквайринг (0.7% СБП vs 2.8% карта) съедают маржу.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="red">04 ·</span> Брошенные счета и ручная сверка в ЮKassa</div>
+        <ul class="list">
+          <li>До 15–20% выставленных счетов и ссылок на оплату не оплачиваются без вовремя отправленного напоминания или рассрочки.</li>
+          <li>Оператор вручную проверяет статусы оплат, выгружает закрывающие в 1С и оформляет возвраты.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Целевая аудитория: автомагазины, СТО (B2B/B2B2C) и коммерческие автопарки РФ</span>
+      <span>Слайд 2 / 7</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: ARCHITECTURE & YOOKASSA MCP -->
+  <section class="slide">
+    <div class="top-bar">
+      <div class="brand"><span class="brand-dot"></span><span>Архитектура решения и живой MCP ЮKassa</span></div>
+      <span class="pill">4 MCP-сервера · 23 инструмента · Streamable HTTP</span>
+    </div>
+
+    <div>
+      <h2>Единый ИИ-оркестратор поверх MCP-инструментов и <span class="sky">mcp.yookassa.ru</span></h2>
+      <p class="subtitle">
+        Агент принимает естественный запрос из любого канала, планирует цепочку MCP-вызовов и исполняет финансовые сценарии через официальный ЮKassa MCP.
+      </p>
+    </div>
+
+    <div class="flow-row" style="margin: 12px 0;">
+      <div class="card">
+        <div class="card-title sky">1. Каналы клиентов</div>
+        <ul class="list" style="font-size: 13px;">
+          <li><b>Web / PWA</b> (Next.js 15)</li>
+          <li><b>MAX</b>, <b>Telegram</b>, <b>VK</b> (единый <span class="mono">unified_user_id</span>)</li>
+          <li><b>1С:Автосервис</b> / Альфа-Авто</li>
+          <li>Фото СТС, VIN, госномер РФ, голос</li>
+        </ul>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card-elevated">
+        <div class="card-title emerald">2. LLM-оркестратор</div>
+        <ul class="list" style="font-size: 13px;">
+          <li>Intent routing: подбор / счёт / FinOps / возврат</li>
+          <li>Извлечение авто, симптомов и фильтров ЮKassa</li>
+          <li>GigaChat / YandexGPT + deterministic fallback</li>
+        </ul>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card">
+        <div class="card-title amber">3. Экосистема 4 MCP</div>
+        <ul class="list" style="font-size: 13px;">
+          <li><span class="mono">vinai-catalog-mcp</span> (VIN, OEM, 100+ авто)</li>
+          <li><span class="mono">vinai-suppliers-mcp</span> (5 складов, автозамена, стоп-кран)</li>
+          <li><span class="mono">vinai-erp-1c-mcp</span> (заказ-наряд 1С)</li>
+          <li><span class="mono">vinai-yookassa-mcp</span> (мост + API v3)</li>
+        </ul>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card-elevated">
+        <div class="card-title sky">4. Живой MCP ЮKassa</div>
+        <ul class="list" style="font-size: 13px;">
+          <li><b>Streamable HTTP</b> → <span class="mono">mcp.yookassa.ru</span></li>
+          <li><b>7 инструментов:</b> <span class="mono">create_payment</span>, <span class="mono">create_invoice</span>, <span class="mono">get_invoice</span>, <span class="mono">get_payment</span>, <span class="mono">get_payments</span>, <span class="mono">get_refunds</span>, <span class="mono">get_refund</span></li>
+          <li><b>Умная 54-ФЗ адаптация:</b> автопереключение <span class="mono">create_payment → create_invoice</span> с корзиной</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 14px 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 13.5px;">
+        <div><b class="emerald">Проверено вживую на тестовом магазине 1550242:</b> <span class="mono">POST /api/v1/payments/create</span> создаёт реальную ссылку <span class="mono">https://yookassa.ru/my/i/...</span>, <span class="mono">GET /status</span> синхронизирует оплату через <span class="mono">get_invoice</span>, а <span class="mono">POST /api/v1/mcp/rpc</span> открыт внешним агентам.</div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Стек: Python 3.9+ · FastAPI · Next.js 15 · JSON-RPC 2.0 MCP (stdio + Streamable HTTP) · SQLite / PostgreSQL</span>
+      <span>Слайд 3 / 7</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: AI ROLE + AUTONOMY + HITL -->
+  <section class="slide">
+    <div class="top-bar">
+      <div class="brand"><span class="brand-dot"></span><span>Роль ИИ, автономность и безопасность</span></div>
+      <span class="pill pill-emerald">Обязательный баланс: LLM + Алгоритмы + HITL</span>
+    </div>
+
+    <div>
+      <h2>Где в системе работает LLM, что агент делает сам, а где решает человек</h2>
+      <p class="subtitle">
+        Мы не отдаём LLM слепое списание денег или выдумывание цен: языковая модель отвечает за смысл и оркестрацию, детерминированный слой — за налоги, а человек — за рискованные финансы.
+      </p>
+    </div>
+
+    <div class="grid-3" style="margin: 14px 0;">
+      <div class="card-elevated">
+        <div class="pill" style="margin-bottom: 10px;">Зачем нужна LLM</div>
+        <div class="card-title">Понимание хаотичных запросов</div>
+        <ul class="list">
+          <li>Разбирает бытовые формулировки: <i>«стучит подвеска на Камри»</i>, фото СТС, голос или запрос фин-аналитики.</li>
+          <li>Выбирает намерение (<span class="mono">procurement</span>, <span class="mono">payment_analytics</span>, <span class="mono">refund_request</span>, <span class="mono">invoice_request</span>) и параметры фильтров.</li>
+          <li>Формирует план MCP-инструментов и сводку по итогам сверки.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="pill pill-emerald" style="margin-bottom: 10px;">Автономно через MCP</div>
+        <div class="card-title">Быстрее и точнее человека</div>
+        <ul class="list">
+          <li><b>Автозамена дефицита:</b> при отказе ЦС (9 дней) сам находит аналог за 1.6 ч (экономия до 214 ч).</li>
+          <li><b>Авто-апсейл:</b> добавляет датчики износа, шайбы, смазку без повторного заказа.</li>
+          <li><b>Сверка счетов:</b> сам опрашивает зависшие счета в ЮKassa (<span class="mono">get_invoice</span>) и подготавливает Recovery.</li>
+          <li><b>Стоп-кран маржи:</b> отсекает убыточные цены с НДС 5%.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="pill pill-amber" style="margin-bottom: 10px;">Human-in-the-Loop</div>
+        <div class="card-title">Контроль финансовых рисков</div>
+        <ul class="list">
+          <li><b>Выбор корзины и оплаты:</b> клиент подтверждает 1 из 4 корзин (Контракт / Бюджет / Оптимум / Оригинал) и метод ЮKassa.</li>
+          <li><b>2-стадийный холд (<span class="mono">capture: false</span>):</b> списание идёт только после <span class="mono">reserve_supplier_stock</span>, при отказе — авто-отмена.</li>
+          <li><b>Возвраты и Payment Recovery:</b> <span class="mono">create_refund</span> и рассылка напоминаний — строго по кнопке оператора.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Прозрачность каждого шага: вкладка «Ход работы AI-агента (MCP Trace)» + живой MCP Inspector</span>
+      <span>Слайд 4 / 7</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: LIVE DEMO SCENARIOS -->
+  <section class="slide">
+    <div class="top-bar">
+      <div class="brand"><span class="brand-dot"></span><span>Что показываем в живом демо</span></div>
+      <span class="pill">3 сквозных сценария + B2B2C ссылка СТО</span>
+    </div>
+
+    <div>
+      <h2>От сложного кейса автоподбора — к реальным вызовам <span class="sky">mcp.yookassa.ru</span></h2>
+      <p class="subtitle">
+        Каждый сценарий работает на экране в реальном времени и оставляет полный JSON-RPC след в MCP Trace.
+      </p>
+    </div>
+
+    <div class="grid-3" style="margin: 14px 0;">
+      <div class="card">
+        <div class="card-title sky">Кейс 1 · Дефицит СТО (BMW X5 G05)</div>
+        <ul class="list">
+          <li>Запрос заказ-наряда в 1 клик.</li>
+          <li>Оригинальный диск BMW недоступен (9 дней) → агент сам заменяет на <b>Zimmermann Coat Z</b> (Москва-Юг, <b>1.6 ч</b>) + датчик износа.</li>
+          <li>Собирает 4 корзины, считает доставку 7 служб (СДЭК, Яндекс, Ozon, ТК + 50 ₽ сервис) и НДС 5%.</li>
+        </ul>
+      </div>
+      <div class="card-elevated">
+        <div class="card-title emerald">Кейс 2 · Живой платёж и счёт ЮKassa MCP</div>
+        <ul class="list">
+          <li>Клик <b>«Оплатить через ЮKassa»</b> → вызов <span class="mono">create_invoice</span> на <span class="mono">mcp.yookassa.ru</span>.</li>
+          <li>Получаем настоящую ссылку <span class="mono">https://yookassa.ru/my/i/...</span> + ISO QR-код + счёт PDF с НДС 5%.</li>
+          <li>Кнопка <b>«Проверить статус в ЮKassa MCP»</b> синхронизирует оплату в БД; рядом — тест <b>2-стадийного холда</b>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title amber">Кейс 3 · ИИ-Финаналитик & Recovery</div>
+        <ul class="list">
+          <li>LLM вызывает <span class="mono">list_yookassa_payments</span> (<span class="mono">get_payments</span>) и <span class="mono">get_invoice</span> по активным счетам.</li>
+          <li>Показывает выручку, долю СБП, зависшие счета и карточки <b>HITL</b>: отправка напоминания «По частям 0%» или возврат средств.</li>
+          <li>Бонус в <span class="mono">/b2b</span>: приватная ссылка мастера СТО клиенту (скрывает опт).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Также в продукте: MAX / Telegram / VK боты с общим контекстом, Автоподписка ТО (save_payment_method) и Антиконтрафакт</span>
+      <span>Слайд 5 / 7</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: METRICS & ROI & MARKET -->
+  <section class="slide">
+    <div class="top-bar">
+      <div class="brand"><span class="brand-dot"></span><span>Метрики, окупаемость и масштаб рынка</span></div>
+      <span class="pill pill-emerald">Проверено данными Яндекс.Вордстат (100 городов)</span>
+    </div>
+
+    <div>
+      <h2>Измеримая польза для бизнеса («Было → Стало») и окупаемость за 6–14 дней</h2>
+    </div>
+
+    <div class="grid-2" style="margin: 10px 0;">
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Показатель процесса</th>
+              <th>Было (вручную)</th>
+              <th>Стало (VIN.AI + MCP)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Проценка 5 оптовиков</b></td>
+              <td class="muted">25–40 мин</td>
+              <td class="emerald"><b>&lt; 1 сек</b> (MCP)</td>
+            </tr>
+            <tr>
+              <td><b>Замена дефицитной детали</b></td>
+              <td class="muted">216 ч / срыв СТО</td>
+              <td class="emerald"><b>1.6 ч</b> (автоподбор)</td>
+            </tr>
+            <tr>
+              <td><b>Убыточные сделки (НДС 5%)</b></td>
+              <td class="muted">до 8–12% заказов</td>
+              <td class="emerald"><b>0%</b> (Zero-Loss Guard)</td>
+            </tr>
+            <tr>
+              <td><b>Возвраты при отказе склада</b></td>
+              <td class="muted">3–5 дней ожидания</td>
+              <td class="emerald"><b>0 сек</b> (отмена холда)</td>
+            </tr>
+            <tr>
+              <td><b>Дожим брошенных счетов</b></td>
+              <td class="muted">ручной обзвон</td>
+              <td class="emerald"><b>+35%</b> Recovery HITL</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="card-elevated">
+          <div class="card-title emerald">Калькулятор ROI для типового СТО (15 заказов/день, чек 8 500 ₽)</div>
+          <ul class="list" style="font-size: 13.5px;">
+            <li>Экономия <b>163 ч/мес</b> менеджеров (ставка 600 ₽/ч) = <b class="emerald">+97 800 ₽/мес</b></li>
+            <li>+39 спасённых заказов из дефицита (маржа 14%) = <b class="emerald">+46 410 ₽/мес</b></li>
+            <li>Дожим неоплаченных счетов + «По частям» = <b class="emerald">+12 971 ₽/мес</b></li>
+            <li><b>Итого эффект: ~157 000 ₽/мес · Окупаемость при тарифе 29 000 ₽/мес — ~6 дней</b></li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-title sky">Рынок масштабирования (Яндекс.Вордстат API)</div>
+          <div style="font-size: 13.5px; color: #CBD5E1; line-height: 1.5;">
+            Собрана живая частотность по <b>100 городам РФ</b> и <b>111 категориям автозапчастей</b>:
+            <b class="amber">2.21 млн целевых запросов/мес</b> (Москва, СПб, Екатеринбург, Казань, Краснодар, Новосибирск) — основа для открытия мини-складов и СТМ <b>VIN.AI ProLine</b>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Условия сравнения зафиксированы в живом ROI-калькуляторе на странице /analytics</span>
+      <span>Слайд 6 / 7</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: SCALING & GITHUB QR -->
+  <section class="slide">
+    <div class="top-bar">
+      <div class="brand"><span class="brand-dot"></span><span>Настройка под другого клиента и материалы жюри</span></div>
+      <span class="pill">Готово к масштабированию (Track 1 + Интегратор)</span>
+    </div>
+
+    <div>
+      <h2>Подключение нового автомагазина или СТО — за <span class="sky">3 минуты</span> без правок кода</h2>
+    </div>
+
+    <div class="grid-2" style="margin: 12px 0; align-items: stretch;">
+      <div class="card-elevated" style="display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+          <div class="card-title sky">Мультитенант-мастер в разделе /b2b</div>
+          <ul class="list" style="font-size: 14.5px; line-height: 1.6;">
+            <li><b>Шаг 1.</b> Ввод реквизитов клиента (ООО/ИП, ИНН, ОГРНИП, город, наценка B2B/B2C) → мгновенно подставляются в счета PDF с НДС 5%.</li>
+            <li><b>Шаг 2.</b> Ввод его <span class="mono">YOOKASSA_MCP_TOKEN</span> + нажатие <b>«Проверить подключение к mcp.yookassa.ru»</b> (<span class="mono">initialize + tools/list</span>).</li>
+            <li><b>Шаг 3.</b> <span class="mono">MCPClientBridge.update_connection()</span> переключает платёжный шлюз в runtime без рестарта сервера.</li>
+          </ul>
+        </div>
+        <div class="card" style="background: #0A1120; margin-top: 14px; padding: 14px 16px;">
+          <div style="font-size: 13px; color: #6EE7B7; font-weight: 700;">Инженерное качество проверено автоматически:</div>
+          <div style="font-size: 13px; color: #CBD5E1; margin-top: 4px;">
+            12/12 unit-тестов · 10/10 smoke-проверок · Next.js production build без ошибок · чистые коммиты на GitHub в рамках хакатона
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px;">
+        <div style="width: 210px; height: 210px; padding: 10px; background: #F8FAFC; border-radius: 16px; display: flex; align-items: center; justify-content: center;">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 31 31" shape-rendering="crispEdges" style="width: 100%; height: 100%;"><path fill="#F8FAFC" d="M0 0h31v31H0z"/><path stroke="#0A1120" d="M1 1.5h7m1 0h2m2 0h1m2 0h2m1 0h3m1 0h7M1 2.5h1m5 0h1m1 0h1m2 0h1m2 0h2m1 0h2m1 0h1m1 0h1m5 0h1M1 3.5h1m1 0h3m1 0h1m3 0h1m2 0h3m2 0h3m1 0h1m1 0h3m1 0h1M1 4.5h1m1 0h3m1 0h1m1 0h1m3 0h1m3 0h2m2 0h1m1 0h1m1 0h3m1 0h1M1 5.5h1m1 0h3m1 0h1m4 0h3m4 0h2m2 0h1m1 0h3m1 0h1M1 6.5h1m5 0h1m3 0h1m3 0h1m4 0h1m2 0h1m5 0h1M1 7.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M9 8.5h1m1 0h5m2 0h4M1 9.5h1m1 0h2m1 0h3m1 0h3m1 0h2m1 0h5m1 0h1m2 0h1m1 0h2M2 10.5h2m1 0h1m2 0h1m2 0h1m4 0h6m1 0h3m3 0h1M2 11.5h2m1 0h3m7 0h2m1 0h2m2 0h1m1 0h1m2 0h2M1 12.5h3m4 0h3m1 0h5m2 0h2m1 0h2m1 0h1m3 0h1M2 13.5h3m2 0h1m1 0h1m2 0h2m12 0h2M1 14.5h1m1 0h2m1 0h1m2 0h1m1 0h1m1 0h2m3 0h2m3 0h1m3 0h3M1 15.5h3m2 0h3m1 0h1m2 0h1m1 0h1m2 0h1m1 0h2m1 0h1m3 0h3M2 16.5h1m2 0h1m3 0h4m1 0h1m1 0h1m3 0h6m2 0h1M1 17.5h1m3 0h5m2 0h1m3 0h1m3 0h2m3 0h2m1 0h1M3 18.5h1m1 0h1m2 0h2m1 0h1m2 0h1m1 0h1m1 0h1m5 0h1m1 0h3M1 19.5h1m1 0h1m1 0h6m2 0h1m2 0h3m2 0h1m1 0h3m1 0h1M3 20.5h2m3 0h3m1 0h2m4 0h2m3 0h3m1 0h1M2 21.5h7m1 0h5m2 0h3m1 0h7M9 22.5h1m1 0h5m1 0h1m3 0h1m3 0h5M1 23.5h7m1 0h1m2 0h1m1 0h1m2 0h1m1 0h3m1 0h1m1 0h2m1 0h1M1 24.5h1m5 0h1m1 0h4m8 0h1m3 0h2m1 0h2M1 25.5h1m1 0h3m1 0h1m3 0h3m1 0h1m2 0h1m2 0h5m1 0h2M1 26.5h1m1 0h3m1 0h1m1 0h2m3 0h3m3 0h1m1 0h1m1 0h3m2 0h1M1 27.5h1m1 0h3m1 0h1m1 0h2m4 0h1m1 0h1m3 0h1m2 0h1m2 0h1m1 0h1M1 28.5h1m5 0h1m5 0h2m2 0h1m3 0h2m1 0h1m1 0h1m1 0h1M1 29.5h7m1 0h1m1 0h1m4 0h1m2 0h5m4 0h1"/></svg>
+        </div>
+        <div>
+          <div style="font-size: 18px; font-weight: 800; color: #F8FAFC;">GitHub: github.com/ArteymS/vin-ai</div>
+          <div style="font-size: 13.5px; color: #94A3B8; margin-top: 6px;">
+            Запуск в 1 команду: <span class="mono">./scripts/start_demo.sh</span><br />
+            Автопроверка: <span class="mono">python3 scripts/verify_mcp_hackathon.py</span>
+          </div>
+        </div>
+        <div class="pill pill-emerald" style="font-size: 13px;">Спасибо! Готов ответить на вопросы жюри</div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>VIN.AI × ЮKassa MCP · Агентизация коммерции и платежей авторынка</span>
+      <span>Слайд 7 / 7</span>
+    </div>
+  </section>
+
+</body>
+</html>

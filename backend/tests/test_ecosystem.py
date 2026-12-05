@@ -836,6 +836,47 @@ class TestVinAiEcosystem(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_12_live_status_sync_and_payment_recovery(self) -> None:
+        import uuid
+
+        idem = "recov-%s" % uuid.uuid4().hex[:8]
+        created = self.client.post(
+            "/api/v1/payments/create",
+            json={
+                "tier": "optimum",
+                "payment_method": "sbp",
+                "amount_rub": 6400,
+                "vehicle_label": "Toyota Camry XV70",
+                "idempotence_key": idem,
+                "items": [{"name": "Передние колодки Camry", "qty": 1, "unit_price_rub": 6400}],
+            },
+        )
+        self.assertEqual(created.status_code, 200)
+        pid = created.json()["payment"]["payment_id"]
+
+        # FinOps reconciliation should discover the pending order & propose payment_recovery HITL
+        fin = self.client.post("/api/v1/agent/demo/yookassa_mcp_finops?city=moskva")
+        self.assertEqual(fin.status_code, 200)
+        fin_body = fin.json()
+        pending_list = fin_body["payment_analytics"].get("pending_invoices") or []
+        self.assertTrue(any(p["payment_id"] == pid for p in pending_list))
+        self.assertEqual(fin_body["hitl_action"]["type"], "payment_recovery")
+
+        # Send HITL Payment Recovery reminder
+        recov = self.client.post(f"/api/v1/payments/{pid}/send-recovery")
+        self.assertEqual(recov.status_code, 200)
+        self.assertTrue(recov.json()["ok"])
+        self.assertIn("По частям", recov.json()["message"])
+
+        # Mark sandbox payment succeeded & verify GET /status syncs DB automatically
+        from mcp_servers.yookassa_mcp import update_sandbox_payment_status
+
+        update_sandbox_payment_status(pid, "succeeded")
+        st = self.client.get(f"/api/v1/payments/{pid}/status")
+        self.assertEqual(st.status_code, 200)
+        self.assertEqual(st.json()["status"], "succeeded")
+        self.assertEqual(st.json()["synced_order"]["payment_status"], "succeeded")
+
 
 if __name__ == "__main__":
     unittest.main()

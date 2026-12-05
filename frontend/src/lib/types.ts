@@ -237,6 +237,17 @@ export interface AgentChatResponse {
       created_at: string;
     }>;
     checked_payment?: Record<string, unknown> | null;
+    pending_invoices?: Array<{
+      payment_id: string;
+      order_id: string;
+      vehicle_label?: string;
+      amount_rub: number;
+      payment_method: string;
+      status: string;
+      confirmation_url?: string | null;
+      channel?: string;
+      created_at: string;
+    }>;
   } | null;
   hitl_action?: {
     type: string;
@@ -249,6 +260,7 @@ export interface AgentChatResponse {
     tier?: string;
     vehicle_label?: string;
     items?: Array<Record<string, unknown>>;
+    confirmation_url?: string | null;
     requires_confirmation: boolean;
   } | null;
 }

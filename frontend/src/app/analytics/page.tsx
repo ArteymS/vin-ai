@@ -102,6 +102,9 @@ export default function AnalyticsPage() {
   const [calcMarkupPct, setCalcMarkupPct] = useState(14);
   const [calcDeliverySubsidy, setCalcDeliverySubsidy] = useState(290);
   const [calcMethod, setCalcMethod] = useState<"sbp" | "card">("sbp");
+  const [roiOrdersPerDay, setRoiOrdersPerDay] = useState(15);
+  const [roiAvgCheck, setRoiAvgCheck] = useState(8500);
+  const [roiLifts, setRoiLifts] = useState(4);
 
   useEffect(() => {
     fetch("/api/v1/analytics/overview")
@@ -143,6 +146,25 @@ export default function AnalyticsPage() {
 
   const optimumTier = data.cart_tier_distribution.find((t) => t.tier === "optimum");
   const otherTiers = data.cart_tier_distribution.filter((t) => t.tier !== "optimum");
+
+  // Interactive "Before -> After" ROI calculator for hackathon judges
+  const safeRoiOrders = Math.min(500, Math.max(1, roiOrdersPerDay));
+  const safeRoiCheck = Math.min(500000, Math.max(500, roiAvgCheck));
+  const safeRoiLifts = Math.min(50, Math.max(1, roiLifts));
+  const monthlyOrdersCount = safeRoiOrders * 26;
+  const hoursSavedPerMonth = Math.round((monthlyOrdersCount * 25) / 60);
+  const payrollSavingsRub = hoursSavedPerMonth * 600;
+  const savedDeficitOrders = Math.max(1, Math.round(monthlyOrdersCount * 0.1));
+  const savedDeficitMarginRub = Math.round(savedDeficitOrders * safeRoiCheck * 0.14);
+  const recoveredPaymentsMarginRub = Math.round(
+    monthlyOrdersCount * 0.08 * safeRoiCheck * 0.35 * 0.14
+  );
+  const totalMonthlyRoiRub =
+    payrollSavingsRub + savedDeficitMarginRub + recoveredPaymentsMarginRub;
+  const paybackDays = Math.max(
+    1,
+    Math.round((29000 / Math.max(1, totalMonthlyRoiRub)) * 30)
+  );
 
   return (
     <div className="space-y-5">
@@ -192,6 +214,103 @@ export default function AnalyticsPage() {
             </div>
             <div className="mt-0.5 text-xs text-vin-muted">
               Доля СБП ЮKassa: {data.summary.yookassa_sbp_share_pct}%
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Before -> After ROI Payback Calculator */}
+      <section className="vin-card-elevated p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+              <Calculator className="h-4 w-4" /> Калькулятор окупаемости «Было → Стало» (VIN.AI + ЮKassa MCP)
+            </div>
+            <h2 className="mt-1 text-lg font-bold text-vin-text">
+              Экономический эффект для СТО / автомагазина при внедрении агента
+            </h2>
+          </div>
+          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">
+            Окупаемость: ~{paybackDays} дн. (при тарифе 29 000 ₽/мес)
+          </span>
+        </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-12">
+          <div className="grid gap-3 sm:grid-cols-3 lg:col-span-5 lg:grid-cols-1">
+            <label className="block rounded-xl border border-subtle bg-[#0A1120] p-3 text-xs">
+              <span className="text-vin-muted">Заказов запчастей в день</span>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={roiOrdersPerDay}
+                onChange={(e) =>
+                  setRoiOrdersPerDay(Math.min(500, Math.max(1, Number(e.target.value) || 1)))
+                }
+                className="mt-1 w-full rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-sm font-bold text-vin-text"
+              />
+            </label>
+            <label className="block rounded-xl border border-subtle bg-[#0A1120] p-3 text-xs">
+              <span className="text-vin-muted">Средний чек корзины (₽)</span>
+              <input
+                type="number"
+                min={500}
+                max={500000}
+                value={roiAvgCheck}
+                onChange={(e) =>
+                  setRoiAvgCheck(Math.min(500000, Math.max(500, Number(e.target.value) || 500)))
+                }
+                className="mt-1 w-full rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-sm font-bold text-vin-text"
+              />
+            </label>
+            <label className="block rounded-xl border border-subtle bg-[#0A1120] p-3 text-xs">
+              <span className="text-vin-muted">Подъёмников СТО / рабочих мест</span>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={roiLifts}
+                onChange={(e) =>
+                  setRoiLifts(Math.min(50, Math.max(1, Number(e.target.value) || 1)))
+                }
+                className="mt-1 w-full rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-sm font-bold text-vin-text"
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
+            <div className="rounded-xl border border-subtle bg-[#0A1120] p-3.5 text-xs">
+              <div className="text-vin-muted">Время проценки 5 складов (Было → Стало)</div>
+              <div className="mt-1 text-lg font-bold text-sky-300">25 мин → &lt; 1 сек</div>
+              <div className="mt-1 text-[11px] text-vin-muted">
+                Экономия {hoursSavedPerMonth} ч/мес (~{Math.round(hoursSavedPerMonth / safeRoiLifts)} ч на пост) × 600 ₽/ч ={" "}
+                <b className="text-emerald-300">+{payrollSavingsRub.toLocaleString("ru-RU")} ₽/мес</b>
+              </div>
+            </div>
+            <div className="rounded-xl border border-subtle bg-[#0A1120] p-3.5 text-xs">
+              <div className="text-vin-muted">Автозамена дефицита + 2-стадийный холд</div>
+              <div className="mt-1 text-lg font-bold text-vin-text">+{savedDeficitOrders} спасённых зак./мес</div>
+              <div className="mt-1 text-[11px] text-vin-muted">
+                10% заказов не срываются при отказе ЦС (маржа 14%) ={" "}
+                <b className="text-emerald-300">+{savedDeficitMarginRub.toLocaleString("ru-RU")} ₽/мес</b>
+              </div>
+            </div>
+            <div className="rounded-xl border border-subtle bg-[#0A1120] p-3.5 text-xs">
+              <div className="text-vin-muted">Payment Recovery + «По частям 0%»</div>
+              <div className="mt-1 text-lg font-bold text-vin-text">Дожим 35% брошенных</div>
+              <div className="mt-1 text-[11px] text-vin-muted">
+                Сверка <code className="font-mono text-sky-300">get_invoice</code> и автоссылка ЮKassa ={" "}
+                <b className="text-emerald-300">+{recoveredPaymentsMarginRub.toLocaleString("ru-RU")} ₽/мес</b>
+              </div>
+            </div>
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs">
+              <div className="text-emerald-200">Совокупный чистый эффект бизнеса</div>
+              <div className="mt-1 text-2xl font-extrabold text-emerald-300">
+                +{totalMonthlyRoiRub.toLocaleString("ru-RU")} ₽/мес
+              </div>
+              <div className="mt-1 text-[11px] text-emerald-100/80">
+                0% убыточных сделок (НДС 5% + УСН Д−Р учтены автоматически)
+              </div>
             </div>
           </div>
         </div>

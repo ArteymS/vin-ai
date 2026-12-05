@@ -9,6 +9,7 @@ import {
   Car,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
   FileText,
   Hash,
   Link2,
@@ -109,6 +110,11 @@ export function AiProcurementWorkbench({
   const [error, setError] = useState<string | null>(null);
   const [checkoutCart, setCheckoutCart] = useState<CartBundle | null>(null);
   const [stoLinkCart, setStoLinkCart] = useState<CartBundle | null>(null);
+  const [recoveryResult, setRecoveryResult] = useState<{
+    message: string;
+    confirmation_url?: string | null;
+  } | null>(null);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -123,6 +129,7 @@ export function AiProcurementWorkbench({
   async function runDemoScenario(scenarioId: string) {
     setLoading(true);
     setError(null);
+    setRecoveryResult(null);
     setActiveScenario(scenarioId);
     try {
       const res = await fetch(
@@ -226,6 +233,7 @@ export function AiProcurementWorkbench({
 
     setLoading(true);
     setError(null);
+    setRecoveryResult(null);
     setActiveScenario(null);
     try {
       const attachmentMeta = ATTACHMENT_OPTIONS.find((a) => a.value === attachmentType);
@@ -833,6 +841,52 @@ export function AiProcurementWorkbench({
                   </table>
                 </div>
               ) : null}
+
+              {result.payment_analytics.pending_invoices &&
+              result.payment_analytics.pending_invoices.length > 0 ? (
+                <div className="rounded-xl border border-sky-400/30 bg-[#0A1120] p-3.5 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-sky-300">
+                      Активные счета ЮKassa на сверке (Payment Recovery · get_invoice)
+                    </span>
+                    <span className="text-[11px] text-vin-muted">
+                      Найдено: {result.payment_analytics.pending_invoices.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {result.payment_analytics.pending_invoices.map((inv) => (
+                      <div
+                        key={inv.payment_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle bg-[#111C33] px-3 py-2"
+                      >
+                        <div>
+                          <div className="font-semibold text-vin-text">
+                            {inv.order_id} · {inv.amount_rub.toLocaleString("ru-RU")} ₽{" "}
+                            <span className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                              {inv.status}
+                            </span>
+                          </div>
+                          <div className="font-mono text-[10px] text-vin-muted">
+                            {inv.payment_id}
+                            {inv.vehicle_label ? ` · ${inv.vehicle_label}` : ""}
+                          </div>
+                        </div>
+                        {inv.confirmation_url ? (
+                          <a
+                            href={inv.confirmation_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-sky-500/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/30"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span>Открыть счёт ЮKassa</span>
+                          </a>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
@@ -864,6 +918,35 @@ export function AiProcurementWorkbench({
                   >
                     Подтвердить возврат (HITL)
                   </button>
+                ) : result.hitl_action.type === "payment_recovery" && result.hitl_action.payment_id ? (
+                  <button
+                    type="button"
+                    disabled={recoveryBusy}
+                    onClick={async () => {
+                      if (!result.hitl_action?.payment_id) return;
+                      setRecoveryBusy(true);
+                      try {
+                        const res = await fetch(
+                          `/api/v1/payments/${encodeURIComponent(
+                            result.hitl_action.payment_id
+                          )}/send-recovery`,
+                          { method: "POST" }
+                        );
+                        if (res.ok) {
+                          const data = await res.json();
+                          setRecoveryResult({
+                            message: data.message,
+                            confirmation_url: data.confirmation_url,
+                          });
+                        }
+                      } finally {
+                        setRecoveryBusy(false);
+                      }
+                    }}
+                    className="shrink-0 rounded-xl bg-vin-accent px-4 py-2 text-xs font-bold text-slate-950 hover:bg-vin-accent-bright disabled:opacity-60"
+                  >
+                    {recoveryBusy ? "Отправка..." : "Отправить напоминание со ссылкой ЮKassa (HITL)"}
+                  </button>
                 ) : result.hitl_action.type === "create_invoice" ? (
                   <button
                     type="button"
@@ -890,6 +973,12 @@ export function AiProcurementWorkbench({
                   </button>
                 ) : null}
               </div>
+              {recoveryResult ? (
+                <div className="mt-3 rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-3 text-xs text-emerald-200">
+                  <div className="font-semibold">Напоминание отправлено клиенту:</div>
+                  <p className="mt-1">{recoveryResult.message}</p>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
