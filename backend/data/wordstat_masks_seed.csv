@@ -1,0 +1,470 @@
+cluster,mask_base,mask_exact_operator,target_route_template,intent,priority
+vin_plate_lookup,подбор запчастей по вин,"""!подбор !запчастей !по !вин""",/vin,priority_live_probe,P0
+vin_plate_lookup,запчасти по вин коду купить,"""!запчасти !по !вин !коду !купить""",/vin,priority_live_probe,P0
+vin_plate_lookup,каталог запчастей по вин,"""!каталог !запчастей !по !вин""",/vin,priority_live_probe,P0
+vin_plate_lookup,поиск запчастей по госномеру,"""!поиск !запчастей !по !госномеру""",/vin,priority_live_probe,P0
+vin_plate_lookup,подбор запчастей по номеру кузова,"""!подбор !запчастей !по !номеру !кузова""",/vin,priority_live_probe,P0
+vin_plate_lookup,запчасти по frame номеру,"""!запчасти !по !frame !номеру""",/vin,priority_live_probe,P0
+vin_plate_lookup,расшифровка вин кода автозапчасти,"""!расшифровка !вин !кода !автозапчасти""",/vin,priority_live_probe,P0
+vin_plate_lookup,подбор автозапчастей по стс,"""!подбор !автозапчастей !по !стс""",/vin,priority_live_probe,P0
+b2c_general,купить автозапчасти,"""!купить !автозапчасти""",/,priority_live_probe,P0
+b2c_general,интернет магазин автозапчастей,"""!интернет !магазин !автозапчастей""",/,priority_live_probe,P0
+b2c_general,запчасти для иномарок купить,"""!запчасти !для !иномарок !купить""",/,priority_live_probe,P0
+b2c_general,автозапчасти с доставкой,"""!автозапчасти !с !доставкой""",/,priority_live_probe,P0
+b2c_general,купить запчасти на авто,"""!купить !запчасти !на !авто""",/,priority_live_probe,P0
+b2c_general,оригинальные автозапчасти купить,"""!оригинальные !автозапчасти !купить""",/,priority_live_probe,P0
+b2c_general,аналоги автозапчастей подбор,"""!аналоги !автозапчастей !подбор""",/,priority_live_probe,P0
+b2c_general,запчасти в рассрочку,"""!запчасти !в !рассрочку""",/,priority_live_probe,P0
+b2b_sto_wholesale,автозапчасти оптом,"""!автозапчасти !оптом""",/b2b,priority_live_probe,P0
+b2b_sto_wholesale,поставщики автозапчастей для сто,"""!поставщики !автозапчастей !для !сто""",/b2b,priority_live_probe,P0
+b2b_sto_wholesale,запчасти для автосервиса оптом,"""!запчасти !для !автосервиса !оптом""",/b2b,priority_live_probe,P0
+b2b_sto_wholesale,проценка запчастей онлайн,"""!проценка !запчастей !онлайн""",/b2b,priority_live_probe,P0
+b2b_sto_wholesale,запчасти по безналу с ндс,"""!запчасти !по !безналу !с !ндс""",/b2b,priority_live_probe,P0
+b2b_sto_wholesale,поставщики запчастей с эдо,"""!поставщики !запчастей !с !эдо""",/b2b,priority_live_probe,P0
+b2b_sto_wholesale,интеграция 1с автосервис запчасти,"""!интеграция !1с !автосервис !запчасти""",/b2b,priority_live_probe,P0
+b2b_sto_wholesale,запчасти для автопарков оптом,"""!запчасти !для !автопарков !оптом""",/b2b,priority_live_probe,P0
+truck_commercial,грузовые запчасти,"""!грузовые !запчасти""",/[city]/gruzovye,priority_live_probe,P0
+truck_commercial,запчасти sitrak c7h,"""!запчасти !sitrak !c7h""",/[city]/sitrak/c7h,priority_live_probe,P0
+truck_commercial,запчасти shacman x3000,"""!запчасти !shacman !x3000""",/[city]/shacman/x3000,priority_live_probe,P0
+truck_commercial,запчасти камаз 54901,"""!запчасти !камаз !54901""",/[city]/kamaz/54901,priority_live_probe,P0
+truck_commercial,запчасти газель некст,"""!запчасти !газель !некст""",/[city]/gazel/next,priority_live_probe,P0
+truck_commercial,запчасти volvo fh,"""!запчасти !volvo !fh""",/[city]/gruzovye,priority_live_probe,P0
+truck_commercial,запчасти для полуприцепов saf,"""!запчасти !для !полуприцепов !saf""",/[city]/gruzovye,priority_live_probe,P0
+truck_commercial,запчасти wabco купить,"""!запчасти !wabco !купить""",/[city]/gruzovye,priority_live_probe,P0
+truck_commercial,запчасти knorr bremse,"""!запчасти !knorr !bremse""",/[city]/gruzovye,priority_live_probe,P0
+truck_commercial,запчасти для китайских грузовиков,"""!запчасти !для !китайских !грузовиков""",/[city]/gruzovye,priority_live_probe,P0
+truck_commercial,запчасти cummins isf 2.8,"""!запчасти !cummins !isf !2.8""",/[city]/gazel/next,priority_live_probe,P0
+truck_commercial,запчасти на тягачи,"""!запчасти !на !тягачи""",/[city]/gruzovye,priority_live_probe,P0
+model_category,запчасти киа рио,"""!запчасти !киа !рио""",/[city]/kia/rio,priority_live_probe,P0
+model_category,запчасти хендай солярис,"""!запчасти !хендай !солярис""",/[city]/hyundai/solaris,priority_live_probe,P0
+model_category,запчасти лада веста,"""!запчасти !лада !веста""",/[city]/lada/vesta,priority_live_probe,P0
+model_category,запчасти джили монжаро,"""!запчасти !джили !монжаро""",/[city]/geely/monjaro,priority_live_probe,P0
+model_category,запчасти чери тигго 7 про,"""!запчасти !чери !тигго !7 !про""",/[city]/chery/tiggo-7-pro,priority_live_probe,P0
+model_category,запчасти хавал джолион,"""!запчасти !хавал !джолион""",/[city]/haval/jolion,priority_live_probe,P0
+model_category,запчасти тойота камри,"""!запчасти !тойота !камри""",/[city]/toyota/camry,priority_live_probe,P0
+model_category,запчасти бмв х5,"""!запчасти !бмв !х5""",/[city]/bmw/x5-g05,priority_live_probe,P0
+model_category,запчасти фольксваген поло,"""!запчасти !фольксваген !поло""",/[city]/vw/polo,priority_live_probe,P0
+model_category,запчасти шкода октавия,"""!запчасти !шкода !октавия""",/[city]/skoda/octavia,priority_live_probe,P0
+model_category,запчасти чанган,"""!запчасти !чанган""",/[city],priority_live_probe,P0
+model_category,запчасти омода с5,"""!запчасти !омода !с5""",/[city],priority_live_probe,P0
+model_part_node,тормозные колодки купить,"""!тормозные !колодки !купить""",/[city]/kia/rio/tormoznye-kolodki,priority_live_probe,P0
+model_part_node,тормозные диски купить,"""!тормозные !диски !купить""",/[city]/kia/rio/tormoznye-diski,priority_live_probe,P0
+model_part_node,масляный фильтр купить,"""!масляный !фильтр !купить""",/[city]/kia/rio/maslyanyj-filtr,priority_live_probe,P0
+model_part_node,комплект фильтров для то,"""!комплект !фильтров !для !то""",/[city]/kia/rio/komplekt-to,priority_live_probe,P0
+model_part_node,амортизаторы купить,"""!амортизаторы !купить""",/[city]/kia/rio/amortizatory,priority_live_probe,P0
+model_part_node,ступица подшипник купить,"""!ступица !подшипник !купить""",/[city]/kia/rio/stupitsa-podshipnik,priority_live_probe,P0
+model_part_node,ремень грм комплект купить,"""!ремень !грм !комплект !купить""",/[city],priority_live_probe,P0
+model_part_node,сцепление комплект купить,"""!сцепление !комплект !купить""",/[city],priority_live_probe,P0
+model_part_node,свечи зажигания купить,"""!свечи !зажигания !купить""",/[city],priority_live_probe,P0
+model_part_node,радиатор охлаждения купить,"""!радиатор !охлаждения !купить""",/[city],priority_live_probe,P0
+contract_and_moto,контрактные запчасти купить,"""!контрактные !запчасти !купить""",/[city]/kontraktnye,priority_live_probe,P0
+contract_and_moto,бу запчасти с разборки,"""!бу !запчасти !с !разборки""",/[city]/kontraktnye,priority_live_probe,P0
+contract_and_moto,контрактный двигатель купить,"""!контрактный !двигатель !купить""",/[city]/kontraktnye,priority_live_probe,P0
+contract_and_moto,контрактная акпп купить,"""!контрактная !акпп !купить""",/[city]/kontraktnye,priority_live_probe,P0
+contract_and_moto,мотозапчасти купить,"""!мотозапчасти !купить""",/[city]/moto,priority_live_probe,P0
+contract_and_moto,запчасти для мотоциклов,"""!запчасти !для !мотоциклов""",/[city]/moto,priority_live_probe,P0
+contract_and_moto,цепь и звезды на мотоцикл,"""!цепь !и !звезды !на !мотоцикл""",/[city]/moto,priority_live_probe,P0
+contract_and_moto,тормозные колодки на мотоцикл,"""!тормозные !колодки !на !мотоцикл""",/[city]/moto,priority_live_probe,P0
+oem_article,26300-35505,"""!26300-35505""",/oem/26300-35505,priority_live_probe,P0
+oem_article,58101-H0A10,"""!58101-H0A10""",/oem/58101-H0A10,priority_live_probe,P0
+oem_article,34116887397,"""!34116887397""",/oem/34116887397,priority_live_probe,P0
+oem_article,4329012232,"""!4329012232""",/oem/4329012232,priority_live_probe,P0
+oem_article,LF17356,"""!LF17356""",/oem/LF17356,priority_live_probe,P0
+oem_article,3057008500,"""!3057008500""",/oem/3057008500,priority_live_probe,P0
+geo_city_hub,купить автозапчасти москва,"""!купить !автозапчасти !москва""",/moskva,geo_commercial,P0
+geo_city_hub,магазин запчастей москва доставка,"""!магазин !запчастей !москва !доставка""",/moskva,geo_commercial,P0
+geo_city_hub,грузовые запчасти москва,"""!грузовые !запчасти !москва""",/moskva/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом москва,"""!запчасти !для !сто !оптом !москва""",/moskva/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти москва с гарантией,"""!контрактные !запчасти !москва !с !гарантией""",/moskva/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти москва купить,"""!мотозапчасти !москва !купить""",/moskva/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти санкт петербург,"""!купить !автозапчасти !санкт !петербург""",/spb,geo_commercial,P0
+geo_city_hub,магазин запчастей санкт петербург доставка,"""!магазин !запчастей !санкт !петербург !доставка""",/spb,geo_commercial,P0
+geo_city_hub,грузовые запчасти санкт петербург,"""!грузовые !запчасти !санкт !петербург""",/spb/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом санкт петербург,"""!запчасти !для !сто !оптом !санкт !петербург""",/spb/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти санкт петербург с гарантией,"""!контрактные !запчасти !санкт !петербург !с !гарантией""",/spb/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти санкт петербург купить,"""!мотозапчасти !санкт !петербург !купить""",/spb/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти екатеринбург,"""!купить !автозапчасти !екатеринбург""",/ekaterinburg,geo_commercial,P0
+geo_city_hub,магазин запчастей екатеринбург доставка,"""!магазин !запчастей !екатеринбург !доставка""",/ekaterinburg,geo_commercial,P0
+geo_city_hub,грузовые запчасти екатеринбург,"""!грузовые !запчасти !екатеринбург""",/ekaterinburg/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом екатеринбург,"""!запчасти !для !сто !оптом !екатеринбург""",/ekaterinburg/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти екатеринбург с гарантией,"""!контрактные !запчасти !екатеринбург !с !гарантией""",/ekaterinburg/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти екатеринбург купить,"""!мотозапчасти !екатеринбург !купить""",/ekaterinburg/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти казань,"""!купить !автозапчасти !казань""",/kazan,geo_commercial,P0
+geo_city_hub,магазин запчастей казань доставка,"""!магазин !запчастей !казань !доставка""",/kazan,geo_commercial,P0
+geo_city_hub,грузовые запчасти казань,"""!грузовые !запчасти !казань""",/kazan/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом казань,"""!запчасти !для !сто !оптом !казань""",/kazan/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти казань с гарантией,"""!контрактные !запчасти !казань !с !гарантией""",/kazan/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти казань купить,"""!мотозапчасти !казань !купить""",/kazan/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти новосибирск,"""!купить !автозапчасти !новосибирск""",/novosibirsk,geo_commercial,P0
+geo_city_hub,магазин запчастей новосибирск доставка,"""!магазин !запчастей !новосибирск !доставка""",/novosibirsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти новосибирск,"""!грузовые !запчасти !новосибирск""",/novosibirsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом новосибирск,"""!запчасти !для !сто !оптом !новосибирск""",/novosibirsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти новосибирск с гарантией,"""!контрактные !запчасти !новосибирск !с !гарантией""",/novosibirsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти новосибирск купить,"""!мотозапчасти !новосибирск !купить""",/novosibirsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти краснодар,"""!купить !автозапчасти !краснодар""",/krasnodar,geo_commercial,P0
+geo_city_hub,магазин запчастей краснодар доставка,"""!магазин !запчастей !краснодар !доставка""",/krasnodar,geo_commercial,P0
+geo_city_hub,грузовые запчасти краснодар,"""!грузовые !запчасти !краснодар""",/krasnodar/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом краснодар,"""!запчасти !для !сто !оптом !краснодар""",/krasnodar/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти краснодар с гарантией,"""!контрактные !запчасти !краснодар !с !гарантией""",/krasnodar/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти краснодар купить,"""!мотозапчасти !краснодар !купить""",/krasnodar/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти нижний новгород,"""!купить !автозапчасти !нижний !новгород""",/nizhny-novgorod,geo_commercial,P0
+geo_city_hub,магазин запчастей нижний новгород доставка,"""!магазин !запчастей !нижний !новгород !доставка""",/nizhny-novgorod,geo_commercial,P0
+geo_city_hub,грузовые запчасти нижний новгород,"""!грузовые !запчасти !нижний !новгород""",/nizhny-novgorod/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом нижний новгород,"""!запчасти !для !сто !оптом !нижний !новгород""",/nizhny-novgorod/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти нижний новгород с гарантией,"""!контрактные !запчасти !нижний !новгород !с !гарантией""",/nizhny-novgorod/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти нижний новгород купить,"""!мотозапчасти !нижний !новгород !купить""",/nizhny-novgorod/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти челябинск,"""!купить !автозапчасти !челябинск""",/chelyabinsk,geo_commercial,P0
+geo_city_hub,магазин запчастей челябинск доставка,"""!магазин !запчастей !челябинск !доставка""",/chelyabinsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти челябинск,"""!грузовые !запчасти !челябинск""",/chelyabinsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом челябинск,"""!запчасти !для !сто !оптом !челябинск""",/chelyabinsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти челябинск с гарантией,"""!контрактные !запчасти !челябинск !с !гарантией""",/chelyabinsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти челябинск купить,"""!мотозапчасти !челябинск !купить""",/chelyabinsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти самара,"""!купить !автозапчасти !самара""",/samara,geo_commercial,P0
+geo_city_hub,магазин запчастей самара доставка,"""!магазин !запчастей !самара !доставка""",/samara,geo_commercial,P0
+geo_city_hub,грузовые запчасти самара,"""!грузовые !запчасти !самара""",/samara/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом самара,"""!запчасти !для !сто !оптом !самара""",/samara/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти самара с гарантией,"""!контрактные !запчасти !самара !с !гарантией""",/samara/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти самара купить,"""!мотозапчасти !самара !купить""",/samara/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти ростов на дону,"""!купить !автозапчасти !ростов !на !дону""",/rostov-na-donu,geo_commercial,P0
+geo_city_hub,магазин запчастей ростов на дону доставка,"""!магазин !запчастей !ростов !на !дону !доставка""",/rostov-na-donu,geo_commercial,P0
+geo_city_hub,грузовые запчасти ростов на дону,"""!грузовые !запчасти !ростов !на !дону""",/rostov-na-donu/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом ростов на дону,"""!запчасти !для !сто !оптом !ростов !на !дону""",/rostov-na-donu/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти ростов на дону с гарантией,"""!контрактные !запчасти !ростов !на !дону !с !гарантией""",/rostov-na-donu/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти ростов на дону купить,"""!мотозапчасти !ростов !на !дону !купить""",/rostov-na-donu/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти уфа,"""!купить !автозапчасти !уфа""",/ufa,geo_commercial,P0
+geo_city_hub,магазин запчастей уфа доставка,"""!магазин !запчастей !уфа !доставка""",/ufa,geo_commercial,P0
+geo_city_hub,грузовые запчасти уфа,"""!грузовые !запчасти !уфа""",/ufa/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом уфа,"""!запчасти !для !сто !оптом !уфа""",/ufa/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти уфа с гарантией,"""!контрактные !запчасти !уфа !с !гарантией""",/ufa/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти уфа купить,"""!мотозапчасти !уфа !купить""",/ufa/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти омск,"""!купить !автозапчасти !омск""",/omsk,geo_commercial,P0
+geo_city_hub,магазин запчастей омск доставка,"""!магазин !запчастей !омск !доставка""",/omsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти омск,"""!грузовые !запчасти !омск""",/omsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом омск,"""!запчасти !для !сто !оптом !омск""",/omsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти омск с гарантией,"""!контрактные !запчасти !омск !с !гарантией""",/omsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти омск купить,"""!мотозапчасти !омск !купить""",/omsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти воронеж,"""!купить !автозапчасти !воронеж""",/voronezh,geo_commercial,P0
+geo_city_hub,магазин запчастей воронеж доставка,"""!магазин !запчастей !воронеж !доставка""",/voronezh,geo_commercial,P0
+geo_city_hub,грузовые запчасти воронеж,"""!грузовые !запчасти !воронеж""",/voronezh/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом воронеж,"""!запчасти !для !сто !оптом !воронеж""",/voronezh/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти воронеж с гарантией,"""!контрактные !запчасти !воронеж !с !гарантией""",/voronezh/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти воронеж купить,"""!мотозапчасти !воронеж !купить""",/voronezh/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти пермь,"""!купить !автозапчасти !пермь""",/perm,geo_commercial,P0
+geo_city_hub,магазин запчастей пермь доставка,"""!магазин !запчастей !пермь !доставка""",/perm,geo_commercial,P0
+geo_city_hub,грузовые запчасти пермь,"""!грузовые !запчасти !пермь""",/perm/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом пермь,"""!запчасти !для !сто !оптом !пермь""",/perm/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти пермь с гарантией,"""!контрактные !запчасти !пермь !с !гарантией""",/perm/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти пермь купить,"""!мотозапчасти !пермь !купить""",/perm/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти волгоград,"""!купить !автозапчасти !волгоград""",/volgograd,geo_commercial,P0
+geo_city_hub,магазин запчастей волгоград доставка,"""!магазин !запчастей !волгоград !доставка""",/volgograd,geo_commercial,P0
+geo_city_hub,грузовые запчасти волгоград,"""!грузовые !запчасти !волгоград""",/volgograd/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом волгоград,"""!запчасти !для !сто !оптом !волгоград""",/volgograd/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти волгоград с гарантией,"""!контрактные !запчасти !волгоград !с !гарантией""",/volgograd/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти волгоград купить,"""!мотозапчасти !волгоград !купить""",/volgograd/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти красноярск,"""!купить !автозапчасти !красноярск""",/krasnoyarsk,geo_commercial,P0
+geo_city_hub,магазин запчастей красноярск доставка,"""!магазин !запчастей !красноярск !доставка""",/krasnoyarsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти красноярск,"""!грузовые !запчасти !красноярск""",/krasnoyarsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом красноярск,"""!запчасти !для !сто !оптом !красноярск""",/krasnoyarsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти красноярск с гарантией,"""!контрактные !запчасти !красноярск !с !гарантией""",/krasnoyarsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти красноярск купить,"""!мотозапчасти !красноярск !купить""",/krasnoyarsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти саратов,"""!купить !автозапчасти !саратов""",/saratov,geo_commercial,P0
+geo_city_hub,магазин запчастей саратов доставка,"""!магазин !запчастей !саратов !доставка""",/saratov,geo_commercial,P0
+geo_city_hub,грузовые запчасти саратов,"""!грузовые !запчасти !саратов""",/saratov/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом саратов,"""!запчасти !для !сто !оптом !саратов""",/saratov/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти саратов с гарантией,"""!контрактные !запчасти !саратов !с !гарантией""",/saratov/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти саратов купить,"""!мотозапчасти !саратов !купить""",/saratov/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти тюмень,"""!купить !автозапчасти !тюмень""",/tyumen,geo_commercial,P0
+geo_city_hub,магазин запчастей тюмень доставка,"""!магазин !запчастей !тюмень !доставка""",/tyumen,geo_commercial,P0
+geo_city_hub,грузовые запчасти тюмень,"""!грузовые !запчасти !тюмень""",/tyumen/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом тюмень,"""!запчасти !для !сто !оптом !тюмень""",/tyumen/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти тюмень с гарантией,"""!контрактные !запчасти !тюмень !с !гарантией""",/tyumen/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти тюмень купить,"""!мотозапчасти !тюмень !купить""",/tyumen/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти тольятти,"""!купить !автозапчасти !тольятти""",/tolyatti,geo_commercial,P0
+geo_city_hub,магазин запчастей тольятти доставка,"""!магазин !запчастей !тольятти !доставка""",/tolyatti,geo_commercial,P0
+geo_city_hub,грузовые запчасти тольятти,"""!грузовые !запчасти !тольятти""",/tolyatti/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом тольятти,"""!запчасти !для !сто !оптом !тольятти""",/tolyatti/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти тольятти с гарантией,"""!контрактные !запчасти !тольятти !с !гарантией""",/tolyatti/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти тольятти купить,"""!мотозапчасти !тольятти !купить""",/tolyatti/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти барнаул,"""!купить !автозапчасти !барнаул""",/barnaul,geo_commercial,P0
+geo_city_hub,магазин запчастей барнаул доставка,"""!магазин !запчастей !барнаул !доставка""",/barnaul,geo_commercial,P0
+geo_city_hub,грузовые запчасти барнаул,"""!грузовые !запчасти !барнаул""",/barnaul/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом барнаул,"""!запчасти !для !сто !оптом !барнаул""",/barnaul/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти барнаул с гарантией,"""!контрактные !запчасти !барнаул !с !гарантией""",/barnaul/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти барнаул купить,"""!мотозапчасти !барнаул !купить""",/barnaul/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти ижевск,"""!купить !автозапчасти !ижевск""",/izhevsk,geo_commercial,P0
+geo_city_hub,магазин запчастей ижевск доставка,"""!магазин !запчастей !ижевск !доставка""",/izhevsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти ижевск,"""!грузовые !запчасти !ижевск""",/izhevsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом ижевск,"""!запчасти !для !сто !оптом !ижевск""",/izhevsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти ижевск с гарантией,"""!контрактные !запчасти !ижевск !с !гарантией""",/izhevsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти ижевск купить,"""!мотозапчасти !ижевск !купить""",/izhevsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти ульяновск,"""!купить !автозапчасти !ульяновск""",/ulyanovsk,geo_commercial,P0
+geo_city_hub,магазин запчастей ульяновск доставка,"""!магазин !запчастей !ульяновск !доставка""",/ulyanovsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти ульяновск,"""!грузовые !запчасти !ульяновск""",/ulyanovsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом ульяновск,"""!запчасти !для !сто !оптом !ульяновск""",/ulyanovsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти ульяновск с гарантией,"""!контрактные !запчасти !ульяновск !с !гарантией""",/ulyanovsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти ульяновск купить,"""!мотозапчасти !ульяновск !купить""",/ulyanovsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти иркутск,"""!купить !автозапчасти !иркутск""",/irkutsk,geo_commercial,P0
+geo_city_hub,магазин запчастей иркутск доставка,"""!магазин !запчастей !иркутск !доставка""",/irkutsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти иркутск,"""!грузовые !запчасти !иркутск""",/irkutsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом иркутск,"""!запчасти !для !сто !оптом !иркутск""",/irkutsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти иркутск с гарантией,"""!контрактные !запчасти !иркутск !с !гарантией""",/irkutsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти иркутск купить,"""!мотозапчасти !иркутск !купить""",/irkutsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти хабаровск,"""!купить !автозапчасти !хабаровск""",/khabarovsk,geo_commercial,P0
+geo_city_hub,магазин запчастей хабаровск доставка,"""!магазин !запчастей !хабаровск !доставка""",/khabarovsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти хабаровск,"""!грузовые !запчасти !хабаровск""",/khabarovsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом хабаровск,"""!запчасти !для !сто !оптом !хабаровск""",/khabarovsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти хабаровск с гарантией,"""!контрактные !запчасти !хабаровск !с !гарантией""",/khabarovsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти хабаровск купить,"""!мотозапчасти !хабаровск !купить""",/khabarovsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти владивосток,"""!купить !автозапчасти !владивосток""",/vladivostok,geo_commercial,P0
+geo_city_hub,магазин запчастей владивосток доставка,"""!магазин !запчастей !владивосток !доставка""",/vladivostok,geo_commercial,P0
+geo_city_hub,грузовые запчасти владивосток,"""!грузовые !запчасти !владивосток""",/vladivostok/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом владивосток,"""!запчасти !для !сто !оптом !владивосток""",/vladivostok/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти владивосток с гарантией,"""!контрактные !запчасти !владивосток !с !гарантией""",/vladivostok/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти владивосток купить,"""!мотозапчасти !владивосток !купить""",/vladivostok/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти ярославль,"""!купить !автозапчасти !ярославль""",/yaroslavl,geo_commercial,P0
+geo_city_hub,магазин запчастей ярославль доставка,"""!магазин !запчастей !ярославль !доставка""",/yaroslavl,geo_commercial,P0
+geo_city_hub,грузовые запчасти ярославль,"""!грузовые !запчасти !ярославль""",/yaroslavl/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом ярославль,"""!запчасти !для !сто !оптом !ярославль""",/yaroslavl/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти ярославль с гарантией,"""!контрактные !запчасти !ярославль !с !гарантией""",/yaroslavl/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти ярославль купить,"""!мотозапчасти !ярославль !купить""",/yaroslavl/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти махачкала,"""!купить !автозапчасти !махачкала""",/makhachkala,geo_commercial,P0
+geo_city_hub,магазин запчастей махачкала доставка,"""!магазин !запчастей !махачкала !доставка""",/makhachkala,geo_commercial,P0
+geo_city_hub,грузовые запчасти махачкала,"""!грузовые !запчасти !махачкала""",/makhachkala/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом махачкала,"""!запчасти !для !сто !оптом !махачкала""",/makhachkala/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти махачкала с гарантией,"""!контрактные !запчасти !махачкала !с !гарантией""",/makhachkala/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти махачкала купить,"""!мотозапчасти !махачкала !купить""",/makhachkala/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти томск,"""!купить !автозапчасти !томск""",/tomsk,geo_commercial,P0
+geo_city_hub,магазин запчастей томск доставка,"""!магазин !запчастей !томск !доставка""",/tomsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти томск,"""!грузовые !запчасти !томск""",/tomsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом томск,"""!запчасти !для !сто !оптом !томск""",/tomsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти томск с гарантией,"""!контрактные !запчасти !томск !с !гарантией""",/tomsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти томск купить,"""!мотозапчасти !томск !купить""",/tomsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти оренбург,"""!купить !автозапчасти !оренбург""",/orenburg,geo_commercial,P0
+geo_city_hub,магазин запчастей оренбург доставка,"""!магазин !запчастей !оренбург !доставка""",/orenburg,geo_commercial,P0
+geo_city_hub,грузовые запчасти оренбург,"""!грузовые !запчасти !оренбург""",/orenburg/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом оренбург,"""!запчасти !для !сто !оптом !оренбург""",/orenburg/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти оренбург с гарантией,"""!контрактные !запчасти !оренбург !с !гарантией""",/orenburg/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти оренбург купить,"""!мотозапчасти !оренбург !купить""",/orenburg/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти кемерово,"""!купить !автозапчасти !кемерово""",/kemerovo,geo_commercial,P0
+geo_city_hub,магазин запчастей кемерово доставка,"""!магазин !запчастей !кемерово !доставка""",/kemerovo,geo_commercial,P0
+geo_city_hub,грузовые запчасти кемерово,"""!грузовые !запчасти !кемерово""",/kemerovo/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом кемерово,"""!запчасти !для !сто !оптом !кемерово""",/kemerovo/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти кемерово с гарантией,"""!контрактные !запчасти !кемерово !с !гарантией""",/kemerovo/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти кемерово купить,"""!мотозапчасти !кемерово !купить""",/kemerovo/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти новокузнецк,"""!купить !автозапчасти !новокузнецк""",/novokuznetsk,geo_commercial,P0
+geo_city_hub,магазин запчастей новокузнецк доставка,"""!магазин !запчастей !новокузнецк !доставка""",/novokuznetsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти новокузнецк,"""!грузовые !запчасти !новокузнецк""",/novokuznetsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом новокузнецк,"""!запчасти !для !сто !оптом !новокузнецк""",/novokuznetsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти новокузнецк с гарантией,"""!контрактные !запчасти !новокузнецк !с !гарантией""",/novokuznetsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти новокузнецк купить,"""!мотозапчасти !новокузнецк !купить""",/novokuznetsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти рязань,"""!купить !автозапчасти !рязань""",/ryazan,geo_commercial,P0
+geo_city_hub,магазин запчастей рязань доставка,"""!магазин !запчастей !рязань !доставка""",/ryazan,geo_commercial,P0
+geo_city_hub,грузовые запчасти рязань,"""!грузовые !запчасти !рязань""",/ryazan/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом рязань,"""!запчасти !для !сто !оптом !рязань""",/ryazan/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти рязань с гарантией,"""!контрактные !запчасти !рязань !с !гарантией""",/ryazan/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти рязань купить,"""!мотозапчасти !рязань !купить""",/ryazan/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти астрахань,"""!купить !автозапчасти !астрахань""",/astrakhan,geo_commercial,P0
+geo_city_hub,магазин запчастей астрахань доставка,"""!магазин !запчастей !астрахань !доставка""",/astrakhan,geo_commercial,P0
+geo_city_hub,грузовые запчасти астрахань,"""!грузовые !запчасти !астрахань""",/astrakhan/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом астрахань,"""!запчасти !для !сто !оптом !астрахань""",/astrakhan/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти астрахань с гарантией,"""!контрактные !запчасти !астрахань !с !гарантией""",/astrakhan/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти астрахань купить,"""!мотозапчасти !астрахань !купить""",/astrakhan/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти набережные челны,"""!купить !автозапчасти !набережные !челны""",/naberezhnye-chelny,geo_commercial,P0
+geo_city_hub,магазин запчастей набережные челны доставка,"""!магазин !запчастей !набережные !челны !доставка""",/naberezhnye-chelny,geo_commercial,P0
+geo_city_hub,грузовые запчасти набережные челны,"""!грузовые !запчасти !набережные !челны""",/naberezhnye-chelny/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом набережные челны,"""!запчасти !для !сто !оптом !набережные !челны""",/naberezhnye-chelny/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти набережные челны с гарантией,"""!контрактные !запчасти !набережные !челны !с !гарантией""",/naberezhnye-chelny/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти набережные челны купить,"""!мотозапчасти !набережные !челны !купить""",/naberezhnye-chelny/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти пенза,"""!купить !автозапчасти !пенза""",/penza,geo_commercial,P0
+geo_city_hub,магазин запчастей пенза доставка,"""!магазин !запчастей !пенза !доставка""",/penza,geo_commercial,P0
+geo_city_hub,грузовые запчасти пенза,"""!грузовые !запчасти !пенза""",/penza/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом пенза,"""!запчасти !для !сто !оптом !пенза""",/penza/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти пенза с гарантией,"""!контрактные !запчасти !пенза !с !гарантией""",/penza/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти пенза купить,"""!мотозапчасти !пенза !купить""",/penza/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти липецк,"""!купить !автозапчасти !липецк""",/lipetsk,geo_commercial,P0
+geo_city_hub,магазин запчастей липецк доставка,"""!магазин !запчастей !липецк !доставка""",/lipetsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти липецк,"""!грузовые !запчасти !липецк""",/lipetsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом липецк,"""!запчасти !для !сто !оптом !липецк""",/lipetsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти липецк с гарантией,"""!контрактные !запчасти !липецк !с !гарантией""",/lipetsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти липецк купить,"""!мотозапчасти !липецк !купить""",/lipetsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти киров,"""!купить !автозапчасти !киров""",/kirov,geo_commercial,P0
+geo_city_hub,магазин запчастей киров доставка,"""!магазин !запчастей !киров !доставка""",/kirov,geo_commercial,P0
+geo_city_hub,грузовые запчасти киров,"""!грузовые !запчасти !киров""",/kirov/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом киров,"""!запчасти !для !сто !оптом !киров""",/kirov/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти киров с гарантией,"""!контрактные !запчасти !киров !с !гарантией""",/kirov/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти киров купить,"""!мотозапчасти !киров !купить""",/kirov/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти чебоксары,"""!купить !автозапчасти !чебоксары""",/cheboksary,geo_commercial,P0
+geo_city_hub,магазин запчастей чебоксары доставка,"""!магазин !запчастей !чебоксары !доставка""",/cheboksary,geo_commercial,P0
+geo_city_hub,грузовые запчасти чебоксары,"""!грузовые !запчасти !чебоксары""",/cheboksary/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом чебоксары,"""!запчасти !для !сто !оптом !чебоксары""",/cheboksary/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти чебоксары с гарантией,"""!контрактные !запчасти !чебоксары !с !гарантией""",/cheboksary/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти чебоксары купить,"""!мотозапчасти !чебоксары !купить""",/cheboksary/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти тула,"""!купить !автозапчасти !тула""",/tula,geo_commercial,P0
+geo_city_hub,магазин запчастей тула доставка,"""!магазин !запчастей !тула !доставка""",/tula,geo_commercial,P0
+geo_city_hub,грузовые запчасти тула,"""!грузовые !запчасти !тула""",/tula/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом тула,"""!запчасти !для !сто !оптом !тула""",/tula/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти тула с гарантией,"""!контрактные !запчасти !тула !с !гарантией""",/tula/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти тула купить,"""!мотозапчасти !тула !купить""",/tula/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти калининград,"""!купить !автозапчасти !калининград""",/kaliningrad,geo_commercial,P0
+geo_city_hub,магазин запчастей калининград доставка,"""!магазин !запчастей !калининград !доставка""",/kaliningrad,geo_commercial,P0
+geo_city_hub,грузовые запчасти калининград,"""!грузовые !запчасти !калининград""",/kaliningrad/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом калининград,"""!запчасти !для !сто !оптом !калининград""",/kaliningrad/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти калининград с гарантией,"""!контрактные !запчасти !калининград !с !гарантией""",/kaliningrad/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти калининград купить,"""!мотозапчасти !калининград !купить""",/kaliningrad/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти курск,"""!купить !автозапчасти !курск""",/kursk,geo_commercial,P0
+geo_city_hub,магазин запчастей курск доставка,"""!магазин !запчастей !курск !доставка""",/kursk,geo_commercial,P0
+geo_city_hub,грузовые запчасти курск,"""!грузовые !запчасти !курск""",/kursk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом курск,"""!запчасти !для !сто !оптом !курск""",/kursk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти курск с гарантией,"""!контрактные !запчасти !курск !с !гарантией""",/kursk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти курск купить,"""!мотозапчасти !курск !купить""",/kursk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти белгород,"""!купить !автозапчасти !белгород""",/belgorod,geo_commercial,P0
+geo_city_hub,магазин запчастей белгород доставка,"""!магазин !запчастей !белгород !доставка""",/belgorod,geo_commercial,P0
+geo_city_hub,грузовые запчасти белгород,"""!грузовые !запчасти !белгород""",/belgorod/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом белгород,"""!запчасти !для !сто !оптом !белгород""",/belgorod/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти белгород с гарантией,"""!контрактные !запчасти !белгород !с !гарантией""",/belgorod/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти белгород купить,"""!мотозапчасти !белгород !купить""",/belgorod/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти ставрополь,"""!купить !автозапчасти !ставрополь""",/stavropol,geo_commercial,P0
+geo_city_hub,магазин запчастей ставрополь доставка,"""!магазин !запчастей !ставрополь !доставка""",/stavropol,geo_commercial,P0
+geo_city_hub,грузовые запчасти ставрополь,"""!грузовые !запчасти !ставрополь""",/stavropol/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом ставрополь,"""!запчасти !для !сто !оптом !ставрополь""",/stavropol/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти ставрополь с гарантией,"""!контрактные !запчасти !ставрополь !с !гарантией""",/stavropol/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти ставрополь купить,"""!мотозапчасти !ставрополь !купить""",/stavropol/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти сочи,"""!купить !автозапчасти !сочи""",/sochi,geo_commercial,P0
+geo_city_hub,магазин запчастей сочи доставка,"""!магазин !запчастей !сочи !доставка""",/sochi,geo_commercial,P0
+geo_city_hub,грузовые запчасти сочи,"""!грузовые !запчасти !сочи""",/sochi/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом сочи,"""!запчасти !для !сто !оптом !сочи""",/sochi/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти сочи с гарантией,"""!контрактные !запчасти !сочи !с !гарантией""",/sochi/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти сочи купить,"""!мотозапчасти !сочи !купить""",/sochi/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти тверь,"""!купить !автозапчасти !тверь""",/tver,geo_commercial,P0
+geo_city_hub,магазин запчастей тверь доставка,"""!магазин !запчастей !тверь !доставка""",/tver,geo_commercial,P0
+geo_city_hub,грузовые запчасти тверь,"""!грузовые !запчасти !тверь""",/tver/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом тверь,"""!запчасти !для !сто !оптом !тверь""",/tver/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти тверь с гарантией,"""!контрактные !запчасти !тверь !с !гарантией""",/tver/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти тверь купить,"""!мотозапчасти !тверь !купить""",/tver/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти магнитогорск,"""!купить !автозапчасти !магнитогорск""",/magnitogorsk,geo_commercial,P0
+geo_city_hub,магазин запчастей магнитогорск доставка,"""!магазин !запчастей !магнитогорск !доставка""",/magnitogorsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти магнитогорск,"""!грузовые !запчасти !магнитогорск""",/magnitogorsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом магнитогорск,"""!запчасти !для !сто !оптом !магнитогорск""",/magnitogorsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти магнитогорск с гарантией,"""!контрактные !запчасти !магнитогорск !с !гарантией""",/magnitogorsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти магнитогорск купить,"""!мотозапчасти !магнитогорск !купить""",/magnitogorsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти сургут,"""!купить !автозапчасти !сургут""",/surgut,geo_commercial,P0
+geo_city_hub,магазин запчастей сургут доставка,"""!магазин !запчастей !сургут !доставка""",/surgut,geo_commercial,P0
+geo_city_hub,грузовые запчасти сургут,"""!грузовые !запчасти !сургут""",/surgut/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом сургут,"""!запчасти !для !сто !оптом !сургут""",/surgut/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти сургут с гарантией,"""!контрактные !запчасти !сургут !с !гарантией""",/surgut/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти сургут купить,"""!мотозапчасти !сургут !купить""",/surgut/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти архангельск,"""!купить !автозапчасти !архангельск""",/arkhangelsk,geo_commercial,P0
+geo_city_hub,магазин запчастей архангельск доставка,"""!магазин !запчастей !архангельск !доставка""",/arkhangelsk,geo_commercial,P0
+geo_city_hub,грузовые запчасти архангельск,"""!грузовые !запчасти !архангельск""",/arkhangelsk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом архангельск,"""!запчасти !для !сто !оптом !архангельск""",/arkhangelsk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти архангельск с гарантией,"""!контрактные !запчасти !архангельск !с !гарантией""",/arkhangelsk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти архангельск купить,"""!мотозапчасти !архангельск !купить""",/arkhangelsk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти мурманск,"""!купить !автозапчасти !мурманск""",/murmansk,geo_commercial,P0
+geo_city_hub,магазин запчастей мурманск доставка,"""!магазин !запчастей !мурманск !доставка""",/murmansk,geo_commercial,P0
+geo_city_hub,грузовые запчасти мурманск,"""!грузовые !запчасти !мурманск""",/murmansk/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом мурманск,"""!запчасти !для !сто !оптом !мурманск""",/murmansk/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти мурманск с гарантией,"""!контрактные !запчасти !мурманск !с !гарантией""",/murmansk/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти мурманск купить,"""!мотозапчасти !мурманск !купить""",/murmansk/moto,geo_commercial,P0
+geo_city_hub,купить автозапчасти чита,"""!купить !автозапчасти !чита""",/chita,geo_commercial,P0
+geo_city_hub,магазин запчастей чита доставка,"""!магазин !запчастей !чита !доставка""",/chita,geo_commercial,P0
+geo_city_hub,грузовые запчасти чита,"""!грузовые !запчасти !чита""",/chita/gruzovye,geo_commercial,P0
+geo_city_hub,запчасти для сто оптом чита,"""!запчасти !для !сто !оптом !чита""",/chita/b2b-sto,geo_commercial,P0
+geo_city_hub,контрактные запчасти чита с гарантией,"""!контрактные !запчасти !чита !с !гарантией""",/chita/kontraktnye,geo_commercial,P0
+geo_city_hub,мотозапчасти чита купить,"""!мотозапчасти !чита !купить""",/chita/moto,geo_commercial,P0
+model_part_node,тормозные колодки киа рио купить,"""!тормозные !колодки !киа !рио !купить""",/[city]/kia/rio/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски киа рио купить,"""!тормозные !диски !киа !рио !купить""",/[city]/kia/rio/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр киа рио купить,"""!масляный !фильтр !киа !рио !купить""",/[city]/kia/rio/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то киа рио купить,"""!комплект !то !киа !рио !купить""",/[city]/kia/rio/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы киа рио купить,"""!амортизаторы !киа !рио !купить""",/[city]/kia/rio/amortizatory,transactional_part,P1
+model_part_node,ступица передняя киа рио купить,"""!ступица !передняя !киа !рио !купить""",/[city]/kia/rio/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки хендай солярис купить,"""!тормозные !колодки !хендай !солярис !купить""",/[city]/hyundai/solaris/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски хендай солярис купить,"""!тормозные !диски !хендай !солярис !купить""",/[city]/hyundai/solaris/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр хендай солярис купить,"""!масляный !фильтр !хендай !солярис !купить""",/[city]/hyundai/solaris/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то хендай солярис купить,"""!комплект !то !хендай !солярис !купить""",/[city]/hyundai/solaris/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы хендай солярис купить,"""!амортизаторы !хендай !солярис !купить""",/[city]/hyundai/solaris/amortizatory,transactional_part,P1
+model_part_node,ступица передняя хендай солярис купить,"""!ступица !передняя !хендай !солярис !купить""",/[city]/hyundai/solaris/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки лада веста купить,"""!тормозные !колодки !лада !веста !купить""",/[city]/lada/vesta/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски лада веста купить,"""!тормозные !диски !лада !веста !купить""",/[city]/lada/vesta/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр лада веста купить,"""!масляный !фильтр !лада !веста !купить""",/[city]/lada/vesta/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то лада веста купить,"""!комплект !то !лада !веста !купить""",/[city]/lada/vesta/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы лада веста купить,"""!амортизаторы !лада !веста !купить""",/[city]/lada/vesta/amortizatory,transactional_part,P1
+model_part_node,ступица передняя лада веста купить,"""!ступица !передняя !лада !веста !купить""",/[city]/lada/vesta/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки джили монжаро купить,"""!тормозные !колодки !джили !монжаро !купить""",/[city]/geely/monjaro/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски джили монжаро купить,"""!тормозные !диски !джили !монжаро !купить""",/[city]/geely/monjaro/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр джили монжаро купить,"""!масляный !фильтр !джили !монжаро !купить""",/[city]/geely/monjaro/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то джили монжаро купить,"""!комплект !то !джили !монжаро !купить""",/[city]/geely/monjaro/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы джили монжаро купить,"""!амортизаторы !джили !монжаро !купить""",/[city]/geely/monjaro/amortizatory,transactional_part,P1
+model_part_node,ступица передняя джили монжаро купить,"""!ступица !передняя !джили !монжаро !купить""",/[city]/geely/monjaro/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки чери тигго 7 про купить,"""!тормозные !колодки !чери !тигго !7 !про !купить""",/[city]/chery/tiggo-7-pro/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски чери тигго 7 про купить,"""!тормозные !диски !чери !тигго !7 !про !купить""",/[city]/chery/tiggo-7-pro/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр чери тигго 7 про купить,"""!масляный !фильтр !чери !тигго !7 !про !купить""",/[city]/chery/tiggo-7-pro/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то чери тигго 7 про купить,"""!комплект !то !чери !тигго !7 !про !купить""",/[city]/chery/tiggo-7-pro/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы чери тигго 7 про купить,"""!амортизаторы !чери !тигго !7 !про !купить""",/[city]/chery/tiggo-7-pro/amortizatory,transactional_part,P1
+model_part_node,ступица передняя чери тигго 7 про купить,"""!ступица !передняя !чери !тигго !7 !про !купить""",/[city]/chery/tiggo-7-pro/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки хавал джолион купить,"""!тормозные !колодки !хавал !джолион !купить""",/[city]/haval/jolion/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски хавал джолион купить,"""!тормозные !диски !хавал !джолион !купить""",/[city]/haval/jolion/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр хавал джолион купить,"""!масляный !фильтр !хавал !джолион !купить""",/[city]/haval/jolion/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то хавал джолион купить,"""!комплект !то !хавал !джолион !купить""",/[city]/haval/jolion/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы хавал джолион купить,"""!амортизаторы !хавал !джолион !купить""",/[city]/haval/jolion/amortizatory,transactional_part,P1
+model_part_node,ступица передняя хавал джолион купить,"""!ступица !передняя !хавал !джолион !купить""",/[city]/haval/jolion/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки тойота камри купить,"""!тормозные !колодки !тойота !камри !купить""",/[city]/toyota/camry/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски тойота камри купить,"""!тормозные !диски !тойота !камри !купить""",/[city]/toyota/camry/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр тойота камри купить,"""!масляный !фильтр !тойота !камри !купить""",/[city]/toyota/camry/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то тойота камри купить,"""!комплект !то !тойота !камри !купить""",/[city]/toyota/camry/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы тойота камри купить,"""!амортизаторы !тойота !камри !купить""",/[city]/toyota/camry/amortizatory,transactional_part,P1
+model_part_node,ступица передняя тойота камри купить,"""!ступица !передняя !тойота !камри !купить""",/[city]/toyota/camry/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки бмв х5 г05 купить,"""!тормозные !колодки !бмв !х5 !г05 !купить""",/[city]/bmw/x5-g05/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски бмв х5 г05 купить,"""!тормозные !диски !бмв !х5 !г05 !купить""",/[city]/bmw/x5-g05/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр бмв х5 г05 купить,"""!масляный !фильтр !бмв !х5 !г05 !купить""",/[city]/bmw/x5-g05/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то бмв х5 г05 купить,"""!комплект !то !бмв !х5 !г05 !купить""",/[city]/bmw/x5-g05/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы бмв х5 г05 купить,"""!амортизаторы !бмв !х5 !г05 !купить""",/[city]/bmw/x5-g05/amortizatory,transactional_part,P1
+model_part_node,ступица передняя бмв х5 г05 купить,"""!ступица !передняя !бмв !х5 !г05 !купить""",/[city]/bmw/x5-g05/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки фольксваген поло купить,"""!тормозные !колодки !фольксваген !поло !купить""",/[city]/vw/polo/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски фольксваген поло купить,"""!тормозные !диски !фольксваген !поло !купить""",/[city]/vw/polo/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр фольксваген поло купить,"""!масляный !фильтр !фольксваген !поло !купить""",/[city]/vw/polo/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то фольксваген поло купить,"""!комплект !то !фольксваген !поло !купить""",/[city]/vw/polo/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы фольксваген поло купить,"""!амортизаторы !фольксваген !поло !купить""",/[city]/vw/polo/amortizatory,transactional_part,P1
+model_part_node,ступица передняя фольксваген поло купить,"""!ступица !передняя !фольксваген !поло !купить""",/[city]/vw/polo/stupitsa-podshipnik,transactional_part,P1
+model_part_node,тормозные колодки шкода октавия купить,"""!тормозные !колодки !шкода !октавия !купить""",/[city]/skoda/octavia/tormoznye-kolodki,transactional_part,P1
+model_part_node,тормозные диски шкода октавия купить,"""!тормозные !диски !шкода !октавия !купить""",/[city]/skoda/octavia/tormoznye-diski,transactional_part,P1
+model_part_node,масляный фильтр шкода октавия купить,"""!масляный !фильтр !шкода !октавия !купить""",/[city]/skoda/octavia/maslyanyj-filtr,transactional_part,P1
+model_part_node,комплект то шкода октавия купить,"""!комплект !то !шкода !октавия !купить""",/[city]/skoda/octavia/komplekt-to,transactional_part,P1
+model_part_node,амортизаторы шкода октавия купить,"""!амортизаторы !шкода !октавия !купить""",/[city]/skoda/octavia/amortizatory,transactional_part,P1
+model_part_node,ступица передняя шкода октавия купить,"""!ступица !передняя !шкода !октавия !купить""",/[city]/skoda/octavia/stupitsa-podshipnik,transactional_part,P1
+truck_commercial,патрон осушителя воздуха ситрак с7н,"""!патрон !осушителя !воздуха !ситрак !с7н""",/[city]/sitrak/c7h,b2b_fleet,P0
+truck_commercial,колодки оси saf ситрак с7н,"""!колодки !оси !saf !ситрак !с7н""",/[city]/sitrak/c7h,b2b_fleet,P0
+truck_commercial,пневморессора ситрак с7н,"""!пневморессора !ситрак !с7н""",/[city]/sitrak/c7h,b2b_fleet,P0
+truck_commercial,фильтр масляный ситрак с7н,"""!фильтр !масляный !ситрак !с7н""",/[city]/sitrak/c7h,b2b_fleet,P0
+truck_commercial,топливный сепаратор ситрак с7н,"""!топливный !сепаратор !ситрак !с7н""",/[city]/sitrak/c7h,b2b_fleet,P0
+truck_commercial,патрон осушителя воздуха камаз 54901,"""!патрон !осушителя !воздуха !камаз !54901""",/[city]/kamaz/54901,b2b_fleet,P0
+truck_commercial,колодки оси saf камаз 54901,"""!колодки !оси !saf !камаз !54901""",/[city]/kamaz/54901,b2b_fleet,P0
+truck_commercial,пневморессора камаз 54901,"""!пневморессора !камаз !54901""",/[city]/kamaz/54901,b2b_fleet,P0
+truck_commercial,фильтр масляный камаз 54901,"""!фильтр !масляный !камаз !54901""",/[city]/kamaz/54901,b2b_fleet,P0
+truck_commercial,топливный сепаратор камаз 54901,"""!топливный !сепаратор !камаз !54901""",/[city]/kamaz/54901,b2b_fleet,P0
+truck_commercial,патрон осушителя воздуха шакман х3000,"""!патрон !осушителя !воздуха !шакман !х3000""",/[city]/shacman/x3000,b2b_fleet,P0
+truck_commercial,колодки оси saf шакман х3000,"""!колодки !оси !saf !шакман !х3000""",/[city]/shacman/x3000,b2b_fleet,P0
+truck_commercial,пневморессора шакман х3000,"""!пневморессора !шакман !х3000""",/[city]/shacman/x3000,b2b_fleet,P0
+truck_commercial,фильтр масляный шакман х3000,"""!фильтр !масляный !шакман !х3000""",/[city]/shacman/x3000,b2b_fleet,P0
+truck_commercial,топливный сепаратор шакман х3000,"""!топливный !сепаратор !шакман !х3000""",/[city]/shacman/x3000,b2b_fleet,P0
+truck_commercial,патрон осушителя воздуха газель некст,"""!патрон !осушителя !воздуха !газель !некст""",/[city]/gazel/next,b2b_fleet,P0
+truck_commercial,колодки оси saf газель некст,"""!колодки !оси !saf !газель !некст""",/[city]/gazel/next,b2b_fleet,P0
+truck_commercial,пневморессора газель некст,"""!пневморессора !газель !некст""",/[city]/gazel/next,b2b_fleet,P0
+truck_commercial,фильтр масляный газель некст,"""!фильтр !масляный !газель !некст""",/[city]/gazel/next,b2b_fleet,P0
+truck_commercial,топливный сепаратор газель некст,"""!топливный !сепаратор !газель !некст""",/[city]/gazel/next,b2b_fleet,P0
+truck_commercial,патрон осушителя воздуха вольво фш,"""!патрон !осушителя !воздуха !вольво !фш""",/[city]/volvo/fh,b2b_fleet,P0
+truck_commercial,колодки оси saf вольво фш,"""!колодки !оси !saf !вольво !фш""",/[city]/volvo/fh,b2b_fleet,P0
+truck_commercial,пневморессора вольво фш,"""!пневморессора !вольво !фш""",/[city]/volvo/fh,b2b_fleet,P0
+truck_commercial,фильтр масляный вольво фш,"""!фильтр !масляный !вольво !фш""",/[city]/volvo/fh,b2b_fleet,P0
+truck_commercial,топливный сепаратор вольво фш,"""!топливный !сепаратор !вольво !фш""",/[city]/volvo/fh,b2b_fleet,P0
+moto_parts,тормозные колодки хонда cbr600rr,"""!тормозные !колодки !хонда !cbr600rr""",/[city]/moto,moto_commercial,P1
+moto_parts,цепь 525 хонда cbr600rr,"""!цепь !525 !хонда !cbr600rr""",/[city]/moto,moto_commercial,P1
+moto_parts,масляный фильтр хонда cbr600rr,"""!масляный !фильтр !хонда !cbr600rr""",/[city]/moto,moto_commercial,P1
+moto_parts,тормозные колодки ямаха mt 07,"""!тормозные !колодки !ямаха !mt !07""",/[city]/moto,moto_commercial,P1
+moto_parts,цепь 525 ямаха mt 07,"""!цепь !525 !ямаха !mt !07""",/[city]/moto,moto_commercial,P1
+moto_parts,масляный фильтр ямаха mt 07,"""!масляный !фильтр !ямаха !mt !07""",/[city]/moto,moto_commercial,P1
+moto_parts,тормозные колодки бмв r1250gs,"""!тормозные !колодки !бмв !r1250gs""",/[city]/moto,moto_commercial,P1
+moto_parts,цепь 525 бмв r1250gs,"""!цепь !525 !бмв !r1250gs""",/[city]/moto,moto_commercial,P1
+moto_parts,масляный фильтр бмв r1250gs,"""!масляный !фильтр !бмв !r1250gs""",/[city]/moto,moto_commercial,P1
+moto_parts,тормозные колодки мотозапчасти,"""!тормозные !колодки !мотозапчасти""",/[city]/moto,moto_commercial,P1
+moto_parts,цепь 525 мотозапчасти,"""!цепь !525 !мотозапчасти""",/[city]/moto,moto_commercial,P1
+moto_parts,масляный фильтр мотозапчасти,"""!масляный !фильтр !мотозапчасти""",/[city]/moto,moto_commercial,P1
