@@ -9,9 +9,11 @@ import {
   Car,
   Cpu,
   PackageCheck,
+  ShoppingCart,
   Smartphone,
   Sparkles,
 } from "lucide-react";
+import { useStoreCart } from "@/lib/store-cart";
 import { CitySelector } from "./CitySelector";
 
 const NAV_ITEMS = [
@@ -25,6 +27,7 @@ const NAV_ITEMS = [
 
 export function Navbar() {
   const pathname = usePathname();
+  const { totalCount, totalRub, openCart } = useStoreCart();
   const [health, setHealth] = useState<{
     ok: boolean;
     toolsCount: number;
@@ -101,6 +104,22 @@ export function Navbar() {
 
           <div className="flex items-center gap-2">
             <CitySelector />
+            <button
+              type="button"
+              onClick={openCart}
+              className="relative inline-flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-vin-text transition hover:bg-vin-accent hover:text-slate-950"
+              aria-label="Открыть корзину магазина"
+            >
+              <ShoppingCart className="h-4 w-4 text-vin-accent-bright" />
+              <span className="hidden sm:inline">
+                {totalCount > 0 ? `${totalRub.toLocaleString("ru-RU")} ₽` : "Корзина"}
+              </span>
+              {totalCount > 0 ? (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-vin-success px-1 text-[10px] font-bold text-slate-950">
+                  {totalCount}
+                </span>
+              ) : null}
+            </button>
             {health && !health.ok ? (
               <span className="hidden items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 sm:inline-flex">
                 <span className="h-2 w-2 rounded-full bg-red-400" />

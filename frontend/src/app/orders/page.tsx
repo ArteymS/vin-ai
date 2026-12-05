@@ -1,14 +1,20 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  Award,
   CheckCircle2,
   Clock,
+  ExternalLink,
   FileText,
+  Headphones,
   Lock,
   Package,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  Star,
   Truck,
   Unlock,
   XCircle,
@@ -21,6 +27,12 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<OrderRecord | null>(null);
+  const [csiDrafts, setCsiDrafts] = useState<
+    Record<string, { rating: number; comment: string; issueType: string; busy?: boolean }>
+  >({});
+  const [careNotices, setCareNotices] = useState<
+    Record<string, { ticket_id: string; message: string; replacement_url: string; can_instant_refund?: boolean }>
+  >({});
 
   async function loadOrders() {
     setLoading(true);
@@ -87,6 +99,44 @@ export default function OrdersPage() {
     if (res.ok) {
       setActionMsg(`Оформлен возврат средств в ЮKassa MCP по платежу ${paymentId} с чеком возврата 54-ФЗ.`);
       await loadOrders();
+    }
+  }
+
+  async function handleCheckLiveStatus(paymentId: string) {
+    setActionMsg(null);
+    const res = await fetch(`/api/v1/payments/${encodeURIComponent(paymentId)}/status`);
+    if (res.ok) {
+      const data = await res.json();
+      setActionMsg(`Статус платежа ${paymentId} в ЮKassa MCP: ${data.status}.`);
+      await loadOrders();
+    }
+  }
+
+  async function handleSubmitCsi(order: OrderRecord) {
+    const draft = csiDrafts[order.id] || { rating: 5, comment: "", issueType: "none" };
+    setCsiDrafts((prev) => ({ ...prev, [order.id]: { ...draft, busy: true } }));
+    try {
+      const res = await fetch(`/api/v1/orders/${encodeURIComponent(order.id)}/csi`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rating: draft.rating,
+          comment: draft.comment.trim() || undefined,
+          issue_type: draft.issueType || "none",
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.care_resolution) {
+          setCareNotices((prev) => ({ ...prev, [order.id]: data.care_resolution }));
+          setActionMsg(`Служба заботы VIN.AI активирована (${data.care_resolution.ticket_id}) — 100% VIN-гарантия.`);
+        } else {
+          setActionMsg(`Спасибо за оценку ${draft.rating}★! Баланс Баллов Гаража: ${data.loyalty_balance} ₽.`);
+        }
+        await loadOrders();
+      }
+    } finally {
+      setCsiDrafts((prev) => ({ ...prev, [order.id]: { ...draft, busy: false } }));
     }
   }
 
@@ -165,6 +215,9 @@ export default function OrdersPage() {
                     </span>
                     <span className="rounded bg-[#0A1120] px-2 py-0.5 text-[11px] text-vin-muted">
                       {order.profile_type.toUpperCase()} · {order.cart_tier}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      <ShieldCheck className="h-3 w-3" /> 100% VIN-гарантия · Честный ЗНАК
                     </span>
                     {paymentBadge(order.payment_status, order.payment_method)}
                   </div>
@@ -272,13 +325,32 @@ export default function OrdersPage() {
                   </>
                 ) : null}
                 {order.payment_status === "pending" && order.payment_id ? (
-                  <button
-                    type="button"
-                    onClick={() => handleConfirmWebhook(order.payment_id!)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-vin-success px-3 py-2 text-xs font-semibold text-slate-950"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Подтвердить оплату (Webhook)
-                  </button>
+                  <>
+                    {order.confirmation_url ? (
+                      <a
+                        href={order.confirmation_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-vin-accent px-3 py-2 text-xs font-bold text-slate-950 hover:bg-vin-accent-bright"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> Оплатить в ЮKassa ↗
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => handleCheckLiveStatus(order.payment_id!)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Проверить ЮKassa MCP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmWebhook(order.payment_id!)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-vin-success px-3 py-2 text-xs font-semibold text-slate-950"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Подтвердить оплату (Webhook)
+                    </button>
+                  </>
                 ) : null}
                 {order.payment_status === "succeeded" && order.payment_id ? (
                   <button
@@ -288,6 +360,142 @@ export default function OrdersPage() {
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> Возврат (ЮKassa MCP)
                   </button>
+                ) : null}
+              </div>
+
+              {/* CSI Review & Customer Care (100% VIN Fitment Guarantee) */}
+              <div className="mt-3 rounded-xl border border-subtle bg-[#0A1120]/70 p-3 text-xs">
+                {order.csi_review && !careNotices[order.id] ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-vin-text">Ваша оценка CSI:</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-300">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`h-3.5 w-3.5 ${
+                              s <= (order.csi_review?.rating || 0)
+                                ? "fill-amber-300 text-amber-300"
+                                : "text-slate-600"
+                            }`}
+                          />
+                        ))}
+                      </span>
+                      {order.csi_review.comment ? (
+                        <span className="text-vin-muted">«{order.csi_review.comment}»</span>
+                      ) : null}
+                    </div>
+                    {(order.csi_review.bonus_awarded_rub || 0) > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                        <Award className="h-3 w-3" /> +{order.csi_review.bonus_awarded_rub} Баллов Гаража
+                      </span>
+                    ) : order.csi_review.escalated ? (
+                      <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
+                        Служба заботы подключена
+                      </span>
+                    ) : null}
+                  </div>
+                ) : (
+                  (() => {
+                    const draft = csiDrafts[order.id] || { rating: 5, comment: "", issueType: "none" };
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-vin-text">
+                            Оцените заказ (CSI · +50 Баллов Гаража за отзыв) или сообщите, если нужна замена:
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <button
+                                key={star}
+                                type="button"
+                                onClick={() =>
+                                  setCsiDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: { ...draft, rating: star },
+                                  }))
+                                }
+                                className="p-0.5"
+                                aria-label={`Оценка ${star}`}
+                              >
+                                <Star
+                                  className={`h-4 w-4 transition ${
+                                    star <= draft.rating
+                                      ? "fill-amber-300 text-amber-300"
+                                      : "text-slate-600 hover:text-amber-200"
+                                  }`}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={draft.issueType}
+                            onChange={(e) =>
+                              setCsiDrafts((prev) => ({
+                                ...prev,
+                                [order.id]: { ...draft, issueType: e.target.value },
+                              }))
+                            }
+                            className="rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-[11px] text-vin-text"
+                          >
+                            <option value="none">Всё подошло идеально</option>
+                            <option value="wrong_fitment">Деталь не подошла на авто</option>
+                            <option value="defect">Повреждение / брак упаковки</option>
+                            <option value="late_delivery">Вопрос по сроку доставки</option>
+                          </select>
+                          <input
+                            value={draft.comment}
+                            onChange={(e) =>
+                              setCsiDrafts((prev) => ({
+                                ...prev,
+                                [order.id]: { ...draft, comment: e.target.value },
+                              }))
+                            }
+                            placeholder="Короткий отзыв или комментарий для мастера заботы..."
+                            className="flex-1 min-w-[200px] rounded-lg border border-subtle bg-[#111C33] px-2.5 py-1.5 text-[11px] text-vin-text placeholder:text-slate-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={Boolean(draft.busy)}
+                            onClick={() => void handleSubmitCsi(order)}
+                            className="rounded-lg bg-sky-500/20 px-3 py-1.5 text-[11px] font-semibold text-sky-200 ring-1 ring-sky-400/35 hover:bg-vin-accent hover:text-slate-950"
+                          >
+                            {draft.busy ? "Отправка..." : "Отправить оценку"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()
+                )}
+
+                {careNotices[order.id] ? (
+                  <div className="mt-2.5 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 space-y-2">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-200">
+                      <Headphones className="h-4 w-4" />
+                      <span>Приоритетная служба заботы VIN.AI ({careNotices[order.id].ticket_id})</span>
+                    </div>
+                    <p className="text-[11px] text-amber-100/90">{careNotices[order.id].message}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={careNotices[order.id].replacement_url}
+                        className="inline-flex items-center gap-1 rounded-lg bg-vin-accent px-3 py-1.5 text-[11px] font-bold text-slate-950"
+                      >
+                        Подобрать экспресс-замену за 1.6 ч →
+                      </Link>
+                      {careNotices[order.id].can_instant_refund && order.payment_id ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleRefund(order.payment_id!)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-400/40 bg-red-500/15 px-3 py-1.5 text-[11px] font-semibold text-red-200"
+                        >
+                          <RotateCcw className="h-3 w-3" /> Мгновенный возврат ЮKassa MCP
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                 ) : null}
               </div>
             </div>

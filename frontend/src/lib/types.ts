@@ -265,6 +265,17 @@ export interface AgentChatResponse {
   } | null;
 }
 
+export interface MaintenanceForecast {
+  interval_km: number;
+  last_service_km: number;
+  next_service_km: number;
+  remaining_km: number;
+  wear_pct: number;
+  urgency: "ok" | "soon" | "overdue";
+  recommended_kit: string;
+  estimated_kit_rub: number;
+}
+
 export interface GarageVehicle {
   id: string;
   unified_user_id: string;
@@ -279,6 +290,17 @@ export interface GarageVehicle {
   mileage_km: number;
   fleet_name?: string | null;
   history: Array<{ date: string; mileage_km: number; work: string; cost_rub: number }>;
+  maintenance_forecast?: MaintenanceForecast;
+}
+
+export interface OrderCsiReview {
+  order_id: string;
+  rating: number;
+  comment?: string | null;
+  issue_type?: string | null;
+  escalated?: number;
+  bonus_awarded_rub?: number;
+  created_at?: string;
 }
 
 export interface OrderRecord {
@@ -298,9 +320,40 @@ export interface OrderRecord {
   payment_id?: string | null;
   payment_method: string;
   payment_status: string;
+  confirmation_url?: string | null;
+  vin_fitment_guaranteed?: boolean;
+  csi_review?: OrderCsiReview | null;
   edo_doc_number?: string | null;
   tracking_code?: string | null;
   created_at: string;
+}
+
+export interface LoyaltySummary {
+  unified_user_id: string;
+  balance_points: number;
+  cashback_pct: number;
+  max_redeem_pct: number;
+  tier_label: string;
+  history: Array<{
+    id: string;
+    order_id?: string | null;
+    delta_points: number;
+    reason: string;
+    created_at: string;
+  }>;
+}
+
+export interface StoreCartItem {
+  id: string;
+  name: string;
+  brand: string;
+  article: string;
+  oem_number: string;
+  qty: number;
+  unit_price_rub: number;
+  supplier: string;
+  delivery_hours: number;
+  vehicle_label?: string;
 }
 
 export interface AntiCounterfeitResult {
@@ -333,6 +386,7 @@ export interface StoPaymentLinkPublic {
     line_total_rub: number;
   }>;
   sbp_qr_data?: string | null;
+  confirmation_url?: string | null;
   installments_per_part_rub: number;
   status: string;
 }

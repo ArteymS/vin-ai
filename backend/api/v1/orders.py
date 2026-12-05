@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from backend.agent_orchestrator import orchestrator
 from backend.database import db
 from backend.pdf_invoice import generate_b2b_invoice_pdf
+from backend.schemas import OrderCsiRequest
 from backend.security import get_optional_user_id
 
 router = APIRouter(prefix="/orders", tags=["Orders & Delivery"])
@@ -90,3 +91,21 @@ async def reorder_in_one_click(
         payment_result=pay_res,
     )
     return {"order": created, "payment": pay_res}
+
+
+@router.post("/{order_id}/csi", summary="Оставить оценку заказа (CSI 1–5★) + служба заботы при проблеме")
+async def submit_order_csi(
+    order_id: str,
+    req: OrderCsiRequest,
+    unified_user_id: str = Depends(get_optional_user_id),
+) -> Dict[str, Any]:
+    res = await db.submit_order_csi_review(
+        order_id=order_id,
+        unified_user_id=unified_user_id,
+        rating=req.rating,
+        comment=req.comment,
+        issue_type=req.issue_type,
+    )
+    if not res:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return res

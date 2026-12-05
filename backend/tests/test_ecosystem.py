@@ -1021,6 +1021,87 @@ class TestVinAiEcosystem(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_15_loyalty_csi_and_smart_garage(self) -> None:
+        # 1. Loyalty balance starts with demo points (> 0)
+        loy_res = self.client.get("/api/v1/garage/loyalty")
+        self.assertEqual(loy_res.status_code, 200)
+        start_pts = loy_res.json()["balance_points"]
+        self.assertGreaterEqual(start_pts, 500)
+
+        # 2. 1-click Auto-decode for Garage by RF Plate and by VIN
+        dec_plate = self.client.post("/api/v1/garage/decode-auto", json={"vin_or_plate": "А777ОР777"})
+        self.assertEqual(dec_plate.status_code, 200)
+        self.assertEqual(dec_plate.json()["vehicle"]["brand"], "BMW")
+
+        dec_vin = self.client.post("/api/v1/garage/decode-auto", json={"vin_or_plate": "Z94K241BAKR148920"})
+        self.assertEqual(dec_vin.status_code, 200)
+        self.assertEqual(dec_vin.json()["vehicle"]["brand"], "Kia")
+
+        # 3. Mileage update (without resetting last service) & maintenance forecast recalculation
+        mil_res = self.client.patch(
+            "/api/v1/garage/vehicles/veh_kia_rio/mileage",
+            json={"mileage_km": 61950},
+        )
+        self.assertEqual(mil_res.status_code, 200)
+        veh_data = mil_res.json()
+        self.assertEqual(veh_data["mileage_km"], 61950)
+        self.assertIn("maintenance_forecast", veh_data)
+        self.assertEqual(veh_data["maintenance_forecast"]["urgency"], "soon")
+        self.assertEqual(veh_data["maintenance_forecast"]["remaining_km"], 150)
+
+        # Adding a service work entry logs to service book & resets next TO interval
+        svc_res = self.client.patch(
+            "/api/v1/garage/vehicles/veh_kia_rio/mileage",
+            json={"mileage_km": 62000, "work_note": "Плановое ТО-60000", "cost_rub": 4950},
+        )
+        self.assertEqual(svc_res.status_code, 200)
+        self.assertEqual(svc_res.json()["maintenance_forecast"]["urgency"], "ok")
+
+        # 4. Bonus points redemption on payment + 5% cashback on payment completion
+        pay_res = self.client.post(
+            "/api/v1/payments/create",
+            json={
+                "tier": "optimum",
+                "payment_method": "sbp",
+                "profile_type": "b2c",
+                "vehicle_type": "passenger",
+                "vehicle_label": "Kia Rio IV (2019)",
+                "city": "moskva",
+                "amount_rub": 4000,
+                "bonus_points_used": 200,
+                "items": [{"name": "Фильтр MANN", "article": "W811/80", "qty": 1, "unit_price_rub": 4000}],
+            },
+        )
+        self.assertEqual(pay_res.status_code, 200)
+        pdata = pay_res.json()
+        self.assertEqual(pdata["bonus_points_redeemed"], 200)
+        pid = pdata["payment"]["payment_id"]
+        oid = pdata["order"]["id"]
+
+        wh = self.client.post(f"/api/v1/payments/{pid}/simulate-webhook?event=payment.succeeded")
+        self.assertEqual(wh.status_code, 200)
+        loy_after = self.client.get("/api/v1/garage/loyalty").json()["balance_points"]
+        # Redeemed 200, awarded 5% of 4000 = 200 -> back to start_pts
+        self.assertEqual(loy_after, start_pts)
+
+        # 5. CSI 5-star review awards +50 points; 2-star wrong_fitment escalates Care ticket
+        csi_ok = self.client.post(
+            f"/api/v1/orders/{oid}/csi",
+            json={"rating": 5, "comment": "Всё привезли вовремя!", "issue_type": "none"},
+        )
+        self.assertEqual(csi_ok.status_code, 200)
+        self.assertEqual(csi_ok.json()["review"]["bonus_awarded_rub"], 50)
+        self.assertEqual(csi_ok.json()["loyalty_balance"], start_pts + 50)
+
+        csi_bad = self.client.post(
+            "/api/v1/orders/ORD-2026-8841/csi",
+            json={"rating": 2, "comment": "Нужен другой диаметр", "issue_type": "wrong_fitment"},
+        )
+        self.assertEqual(csi_bad.status_code, 200)
+        self.assertEqual(csi_bad.json()["review"]["escalated"], 1)
+        self.assertIsNotNone(csi_bad.json()["care_resolution"])
+        self.assertTrue(csi_bad.json()["care_resolution"]["ticket_id"].startswith("CARE-"))
+
 
 if __name__ == "__main__":
     unittest.main()

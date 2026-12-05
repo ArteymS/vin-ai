@@ -3,6 +3,8 @@ import "./globals.css";
 import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
+import { StoreCartDrawer } from "@/components/StoreCartDrawer";
+import { StoreCartProvider } from "@/lib/store-cart";
 
 export const metadata: Metadata = {
   title: "VIN.AI — ИИ-снабженец автозапчастей по VIN/Frame, фото и голосу (MCP + ЮKassa)",
@@ -30,10 +32,13 @@ export default function RootLayout({
   return (
     <html lang="ru">
       <body className="vin-grid-bg min-h-screen bg-vin-bg text-vin-text pb-20 lg:pb-0 flex flex-col">
-        <PwaRegistrar />
-        <Navbar />
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">{children}</main>
-        <Footer />
+        <StoreCartProvider>
+          <PwaRegistrar />
+          <Navbar />
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">{children}</main>
+          <Footer />
+          <StoreCartDrawer />
+        </StoreCartProvider>
       </body>
     </html>
   );

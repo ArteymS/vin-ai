@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   Hash,
+  Heart,
   Link2,
   Loader2,
   Mic,
@@ -20,11 +21,14 @@ import {
   Search,
   Send,
   ShieldCheck,
+  ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Truck,
   User,
   Zap,
 } from "lucide-react";
+import { useStoreCart } from "@/lib/store-cart";
 import type {
   AgentChatResponse,
   AttachmentType,
@@ -37,6 +41,7 @@ import { AllOffersExplorer } from "./AllOffersExplorer";
 import { AntiCounterfeitWidget } from "./AntiCounterfeitWidget";
 import { McpTracePanel } from "./McpTracePanel";
 import { StoClientLinkModal } from "./StoClientLinkModal";
+import { QUICK_ADD_HITS } from "./StoreCartDrawer";
 import { YooKassaCheckoutModal } from "./YooKassaCheckoutModal";
 
 interface AiProcurementWorkbenchProps {
@@ -116,6 +121,7 @@ export function AiProcurementWorkbench({
   } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { addItem, addBundle, toggleFavorite, isFavorite, openCart } = useStoreCart();
 
   useEffect(() => {
     if (autoRunDemo) {
@@ -627,12 +633,17 @@ export function AiProcurementWorkbench({
             {ocrLoading ? (
               <span className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-xs text-sky-300">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Yandex Vision OCR...
+                GigaChat Vision / OCR...
               </span>
             ) : selectedFile ? (
               <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {selectedFile.name} {ocrResult?.ocr_source === "yandex_vision_ocr" ? "· Vision OCR" : "· OCR ОК"}
+                {selectedFile.name}{" "}
+                {ocrResult?.ocr_source === "gigachat_vision"
+                  ? "· GigaChat Vision"
+                  : ocrResult?.ocr_source === "yandex_vision_ocr"
+                  ? "· Yandex OCR"
+                  : "· OCR ОК"}
               </span>
             ) : null}
           </div>
@@ -659,6 +670,104 @@ export function AiProcurementWorkbench({
             {error}
           </div>
         ) : null}
+      </section>
+
+      {/* Classic E-Commerce Storefront: Quick Categories & Express Consumables */}
+      <section className="vin-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShoppingBag className="h-4.5 w-4.5 text-vin-accent-bright" />
+            <div>
+              <h2 className="text-sm font-bold text-vin-text sm:text-base">
+                Витрина интернет-магазина: категории ТО и экспресс-хиты
+              </h2>
+              <p className="text-[11px] text-vin-muted">
+                Выбирайте категорию для подбора или добавляйте готовые товары в общую корзину · 100% VIN-гарантия + 5% Баллами Гаража
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={openCart}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20"
+          >
+            <ShoppingCart className="h-3.5 w-3.5" />
+            <span>Открыть корзину</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { title: "Масла и ТО", q: "Комплект ТО: моторное масло 5W-30 и фильтры" },
+            { title: "Тормоза", q: "Передние тормозные диски и колодки с датчиком износа" },
+            { title: "Фильтры", q: "Масляный, воздушный и угольный фильтр салона" },
+            { title: "Подвеска", q: "Стойки стабилизатора, рычаги и шаровые" },
+            { title: "АКБ и свечи", q: "Свечи зажигания и аккумулятор AGM/EFB" },
+            { title: "Щётки и сезон", q: "Зимние щётки стеклоочистителя и антифриз G12+" },
+          ].map((cat) => (
+            <button
+              key={cat.title}
+              type="button"
+              onClick={() => {
+                setQuery(cat.q);
+                void submitQuery(cat.q);
+              }}
+              className="rounded-xl border border-subtle bg-[#0A1120]/80 px-3 py-2.5 text-left text-xs font-semibold text-vin-text transition hover:border-sky-400/60 hover:bg-[#162442]"
+            >
+              <div className="text-sky-300">{cat.title}</div>
+              <div className="mt-0.5 truncate text-[10px] font-normal text-vin-muted">
+                Подобрать в 1 клик →
+              </div>
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {QUICK_ADD_HITS.map((hit) => {
+            const favActive = isFavorite(hit.article);
+            return (
+              <div
+                key={hit.id}
+                className="flex flex-col justify-between rounded-xl border border-subtle bg-[#0A1120]/75 p-3 text-xs"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      Сегодня {hit.delivery_hours} ч
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(hit)}
+                      className={`rounded p-1 transition ${
+                        favActive ? "text-rose-400" : "text-slate-500 hover:text-rose-300"
+                      }`}
+                      title="В избранное"
+                    >
+                      <Heart className={`h-3.5 w-3.5 ${favActive ? "fill-rose-400" : ""}`} />
+                    </button>
+                  </div>
+                  <div className="mt-1.5 font-semibold text-vin-text">{hit.name}</div>
+                  <div className="mt-0.5 font-mono text-[10px] text-vin-muted">
+                    {hit.brand} · {hit.article}
+                  </div>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between border-t border-subtle/60 pt-2">
+                  <span className="text-sm font-bold text-vin-text">
+                    {hit.unit_price_rub.toLocaleString("ru-RU")} ₽
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => addItem(hit, true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 ring-1 ring-sky-400/35 hover:bg-vin-accent hover:text-slate-950"
+                  >
+                    <ShoppingCart className="h-3 w-3" />
+                    <span>+ В корзину</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* AI Results: Vehicle Banner + Autonomous Insights + 3 Carts + MCP Trace */}
@@ -1073,7 +1182,61 @@ export function AiProcurementWorkbench({
                           <span>
                             {line.brand} · <code className="font-mono">{line.article}</code> × {line.qty}
                           </span>
-                          <span>{line.supplier}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span>{line.supplier}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                addItem(
+                                  {
+                                    id: `${line.article}-${line.supplier}`,
+                                    name: line.name,
+                                    brand: line.brand,
+                                    article: line.article,
+                                    oem_number: line.oem_number,
+                                    qty: line.qty,
+                                    unit_price_rub: line.unit_price_rub,
+                                    supplier: line.supplier,
+                                    delivery_hours: line.delivery_hours,
+                                    vehicle_label: result?.decoded_vehicle
+                                      ? `${result.decoded_vehicle.brand} ${result.decoded_vehicle.model}`
+                                      : undefined,
+                                  },
+                                  false
+                                )
+                              }
+                              className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300 hover:bg-vin-accent hover:text-slate-950"
+                              title="Добавить позицию в общую корзину магазина"
+                            >
+                              + В корзину
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggleFavorite({
+                                  id: `${line.article}-${line.supplier}`,
+                                  name: line.name,
+                                  brand: line.brand,
+                                  article: line.article,
+                                  oem_number: line.oem_number,
+                                  qty: 1,
+                                  unit_price_rub: line.unit_price_rub,
+                                  supplier: line.supplier,
+                                  delivery_hours: line.delivery_hours,
+                                })
+                              }
+                              className={`rounded p-0.5 ${
+                                isFavorite(line.article)
+                                  ? "text-rose-400"
+                                  : "text-slate-500 hover:text-rose-300"
+                              }`}
+                              title="В избранное"
+                            >
+                              <Heart
+                                className={`h-3 w-3 ${isFavorite(line.article) ? "fill-rose-400" : ""}`}
+                              />
+                            </button>
+                          </div>
                         </div>
                         {line.autonomous_note ? (
                           <div className="mt-1 text-[10px] text-sky-300">
@@ -1151,6 +1314,23 @@ export function AiProcurementWorkbench({
                   >
                     <CreditCard className="h-4 w-4" />
                     <span>Оплатить через ЮKassa</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      addBundle(
+                        cart,
+                        result?.decoded_vehicle
+                          ? `${result.decoded_vehicle.brand} ${result.decoded_vehicle.model}`
+                          : undefined,
+                        true
+                      )
+                    }
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-subtle bg-[#0A1120] px-3 py-2 text-xs font-medium text-vin-text transition hover:border-sky-400/50"
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5 text-sky-300" />
+                    <span>Добавить комплект в корзину магазина</span>
                   </button>
 
                   {/* Strictly available ONLY when profileType === 'b2b' (Master STO) */}

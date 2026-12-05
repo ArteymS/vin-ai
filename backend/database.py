@@ -64,6 +64,7 @@ class DatabaseManager:
             await self._seed_if_empty()
             await self._seed_autopay_if_empty()
             await self._seed_tenant_if_empty()
+            await self._seed_loyalty_and_csi_if_empty()
             self._initialized = True
 
     async def close(self) -> None:
@@ -481,6 +482,56 @@ class DatabaseManager:
             )
         return unified_id
 
+    @staticmethod
+    def _compute_maintenance_forecast(vehicle: Dict[str, Any]) -> Dict[str, Any]:
+        """Compute next scheduled maintenance milestone, remaining distance and recommended kit."""
+        vtype = str(vehicle.get("vehicle_type") or "passenger")
+        interval_km = 15000 if vtype == "truck" else (6000 if vtype == "moto" else 10000)
+        mileage_km = max(0, int(vehicle.get("mileage_km") or 0))
+        history = vehicle.get("history") or []
+
+        hist_mileages = [int(h.get("mileage_km") or 0) for h in history if h.get("mileage_km") is not None]
+        if hist_mileages:
+            last_service_km = max(hist_mileages)
+        else:
+            last_service_km = max(0, (mileage_km // interval_km) * interval_km - int(interval_km * 0.2))
+
+        next_service_km = last_service_km + interval_km
+        km_since_last = max(0, mileage_km - last_service_km)
+        remaining_km = max(0, next_service_km - mileage_km)
+        wear_pct = min(100, int(round((km_since_last / max(1, interval_km)) * 100)))
+
+        if mileage_km >= next_service_km:
+            urgency = "overdue"
+        elif remaining_km <= 2000:
+            urgency = "soon"
+        else:
+            urgency = "ok"
+
+        if vtype == "truck":
+            recommended_kit = "Комплект ТО тягача + патрон осушителя + фильтры"
+            estimated_kit_rub = 14800
+        elif vtype == "lcv":
+            recommended_kit = "Масло ДВС + топливный сепаратор + масляный и воздушный фильтры"
+            estimated_kit_rub = 5900
+        elif vtype == "moto":
+            recommended_kit = "Моторное масло 10W-40 + масляный фильтр + смазка цепи"
+            estimated_kit_rub = 4400
+        else:
+            recommended_kit = "Масло ДВС + фильтры (масляный, воздушный, салонный)"
+            estimated_kit_rub = 4950
+
+        return {
+            "interval_km": interval_km,
+            "last_service_km": last_service_km,
+            "next_service_km": next_service_km,
+            "remaining_km": remaining_km,
+            "wear_pct": wear_pct,
+            "urgency": urgency,
+            "recommended_kit": recommended_kit,
+            "estimated_kit_rub": estimated_kit_rub,
+        }
+
     async def list_vehicles(self, unified_user_id: str, vehicle_type: Optional[str] = None) -> List[Dict[str, Any]]:
         if vehicle_type and vehicle_type != "all":
             rows = await self.fetch_all(
@@ -494,6 +545,7 @@ class DatabaseManager:
             )
         for r in rows:
             r["history"] = json.loads(r.pop("history_json", "[]") or "[]")
+            r["maintenance_forecast"] = self._compute_maintenance_forecast(r)
         return rows
 
     async def create_vehicle(self, unified_user_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -527,7 +579,40 @@ class DatabaseManager:
         if row:
             row["history"] = []
             row.pop("history_json", None)
+            row["maintenance_forecast"] = self._compute_maintenance_forecast(row)
         return row or {"id": vid}
+
+    async def update_vehicle_mileage(
+        self,
+        vehicle_id: str,
+        mileage_km: int,
+        work_note: Optional[str] = None,
+        cost_rub: int = 0,
+    ) -> Optional[Dict[str, Any]]:
+        row = await self.fetch_one("SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
+        if not row:
+            return None
+        history = json.loads(row.pop("history_json", "[]") or "[]")
+        if work_note and work_note.strip():
+            history.insert(
+                0,
+                {
+                    "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                    "mileage_km": int(mileage_km),
+                    "work": work_note.strip(),
+                    "cost_rub": max(0, int(cost_rub)),
+                },
+            )
+        await self.execute(
+            "UPDATE vehicles SET mileage_km = ?, history_json = ? WHERE id = ?",
+            (int(mileage_km), json.dumps(history, ensure_ascii=False), vehicle_id),
+        )
+        updated = await self.fetch_one("SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
+        if not updated:
+            return None
+        updated["history"] = json.loads(updated.pop("history_json", "[]") or "[]")
+        updated["maintenance_forecast"] = self._compute_maintenance_forecast(updated)
+        return updated
 
     async def save_chat_session(
         self,
@@ -660,6 +745,20 @@ class DatabaseManager:
         row = await self.fetch_one("SELECT * FROM orders WHERE payment_id = ?", (payment_id,))
         if row:
             row["items"] = json.loads(row.pop("items_json", "[]") or "[]")
+            if new_status == "succeeded":
+                # Idempotent 5% Garage Points cashback award on YooKassa payment completion
+                existing_cb = await self.fetch_one(
+                    "SELECT id FROM loyalty_ledger WHERE order_id = ? AND delta_points > 0 LIMIT 1",
+                    (row["id"],),
+                )
+                if not existing_cb:
+                    cashback = max(10, int(round(int(row.get("total_rub") or 0) * 0.05)))
+                    await self.add_loyalty_entry(
+                        unified_user_id=row["unified_user_id"],
+                        delta_points=cashback,
+                        reason="Кэшбэк 5%% за оплату заказа %s через ЮKassa" % row["id"],
+                        order_id=row["id"],
+                    )
         return row
 
     async def _seed_autopay_if_empty(self) -> None:
@@ -740,6 +839,15 @@ class DatabaseManager:
         if not row:
             return None
         row["items"] = json.loads(row.pop("public_items_json", "[]") or "[]")
+        pay_row = (
+            await self.fetch_one("SELECT confirmation_url FROM payments WHERE payment_id = ?", (row.get("payment_id"),))
+            if row.get("payment_id")
+            else None
+        )
+        conf_url = (pay_row or {}).get("confirmation_url")
+        if not conf_url and str(row.get("sbp_qr_data") or "").startswith("https://"):
+            conf_url = row.get("sbp_qr_data")
+        row["confirmation_url"] = conf_url
         if public_only:
             row.pop("wholesale_amount_rub", None)
             row.pop("markup_percent", None)
@@ -852,6 +960,27 @@ class DatabaseManager:
             count += 1
         return count
 
+    async def _enrich_order_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
+        row["items"] = json.loads(row.pop("items_json", "[]") or "[]")
+        row["vin_fitment_guaranteed"] = True
+        conf_url = None
+        if row.get("payment_id"):
+            pay_row = await self.fetch_one(
+                "SELECT confirmation_url, sbp_qr_data FROM payments WHERE payment_id = ?",
+                (row["payment_id"],),
+            )
+            if pay_row:
+                conf_url = pay_row.get("confirmation_url")
+                if not conf_url and str(pay_row.get("sbp_qr_data") or "").startswith("https://"):
+                    conf_url = pay_row.get("sbp_qr_data")
+        row["confirmation_url"] = conf_url
+        csi_row = await self.fetch_one(
+            "SELECT order_id, rating, comment, issue_type, escalated, bonus_awarded_rub, created_at FROM order_csi_reviews WHERE order_id = ?",
+            (row["id"],),
+        )
+        row["csi_review"] = csi_row
+        return row
+
     async def list_orders(self, unified_user_id: Optional[str] = None) -> List[Dict[str, Any]]:
         if unified_user_id:
             rows = await self.fetch_all(
@@ -860,15 +989,13 @@ class DatabaseManager:
             )
         else:
             rows = await self.fetch_all("SELECT * FROM orders ORDER BY created_at DESC")
-        for r in rows:
-            r["items"] = json.loads(r.pop("items_json", "[]") or "[]")
-        return rows
+        return [await self._enrich_order_row(r) for r in rows]
 
     async def get_order(self, order_id: str) -> Optional[Dict[str, Any]]:
         row = await self.fetch_one("SELECT * FROM orders WHERE id = ?", (order_id,))
         if row:
-            row["items"] = json.loads(row.pop("items_json", "[]") or "[]")
-        return row
+            return await self._enrich_order_row(row)
+        return None
 
     async def register_push_device(
         self, unified_user_id: str, platform: str, token: str, device_model: Optional[str] = None
@@ -976,8 +1103,170 @@ class DatabaseManager:
         )
         return await self.get_tenant_settings()
 
+    async def _seed_loyalty_and_csi_if_empty(self) -> None:
+        existing_loy = await self._raw_count("loyalty_ledger")
+        if existing_loy == 0:
+            demo_uid = "usr_demo_unified_01"
+            seed_entries = [
+                ("loy_welcome_01", demo_uid, None, 100, "Приветственный бонус Умного Гаража VIN.AI", _ago_iso(96)),
+                ("loy_ord_8819", demo_uid, "ORD-2026-8819", 230, "Кэшбэк 5% за оплату заказа ORD-2026-8819 в ЮKassa", _ago_iso(48)),
+                ("loy_ord_8790", demo_uid, "ORD-2026-8790", 410, "Кэшбэк 5% за оплату заказа ORD-2026-8790 в ЮKassa", _ago_iso(12)),
+                ("loy_csi_8819", demo_uid, "ORD-2026-8819", 50, "Бонус за оценку 5★ и отзыв по заказу ORD-2026-8819", _ago_iso(10)),
+            ]
+            for row in seed_entries:
+                await self._raw_exec(
+                    """
+                    INSERT INTO loyalty_ledger (id, unified_user_id, order_id, delta_points, reason, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    row,
+                )
+
+        existing_csi = await self._raw_count("order_csi_reviews")
+        if existing_csi == 0:
+            await self._raw_exec(
+                """
+                INSERT INTO order_csi_reviews (
+                    order_id, unified_user_id, rating, comment, issue_type, escalated, bonus_awarded_rub, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "ORD-2026-8819",
+                    "usr_demo_unified_01",
+                    5,
+                    "Фильтры MANN оригинал, подошли по VIN идеально!",
+                    None,
+                    0,
+                    50,
+                    _ago_iso(10),
+                ),
+            )
+
+    async def add_loyalty_entry(
+        self,
+        unified_user_id: str,
+        delta_points: int,
+        reason: str,
+        order_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        lid = "loy_%s" % uuid.uuid4().hex[:10]
+        now = _now_iso()
+        await self.execute(
+            """
+            INSERT INTO loyalty_ledger (id, unified_user_id, order_id, delta_points, reason, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (lid, unified_user_id, order_id, int(delta_points), reason, now),
+        )
+        return {
+            "id": lid,
+            "unified_user_id": unified_user_id,
+            "order_id": order_id,
+            "delta_points": int(delta_points),
+            "reason": reason,
+            "created_at": now,
+        }
+
+    async def get_loyalty_summary(self, unified_user_id: str) -> Dict[str, Any]:
+        rows = await self.fetch_all(
+            "SELECT * FROM loyalty_ledger WHERE unified_user_id = ? ORDER BY created_at DESC LIMIT 20",
+            (unified_user_id,),
+        )
+        agg = await self.fetch_one(
+            "SELECT COALESCE(SUM(delta_points), 0) AS total_pts FROM loyalty_ledger WHERE unified_user_id = ?",
+            (unified_user_id,),
+        )
+        balance = max(0, int((agg or {}).get("total_pts") or 0))
+        return {
+            "unified_user_id": unified_user_id,
+            "balance_points": balance,
+            "cashback_pct": 5,
+            "max_redeem_pct": 15,
+            "tier_label": "Золотой Гараж · 5%" if balance >= 500 else "Старт Гаража · 5%",
+            "history": rows[:10],
+        }
+
+    async def submit_order_csi_review(
+        self,
+        order_id: str,
+        unified_user_id: str,
+        rating: int,
+        comment: Optional[str] = None,
+        issue_type: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        order = await self.get_order(order_id)
+        if not order:
+            return None
+        clean_issue = None if issue_type in (None, "", "none") else issue_type
+        escalated = 1 if (rating <= 3 or clean_issue in ("wrong_fitment", "defect", "late_delivery")) else 0
+
+        bonus_awarded = 0
+        if rating >= 4 and escalated == 0:
+            existing_rev = await self.fetch_one(
+                "SELECT bonus_awarded_rub FROM order_csi_reviews WHERE order_id = ?",
+                (order_id,),
+            )
+            if not existing_rev or int(existing_rev.get("bonus_awarded_rub") or 0) == 0:
+                bonus_awarded = 50
+                await self.add_loyalty_entry(
+                    unified_user_id=order["unified_user_id"] or unified_user_id,
+                    delta_points=bonus_awarded,
+                    reason="Бонус за оценку %d★ по заказу %s" % (rating, order_id),
+                    order_id=order_id,
+                )
+            else:
+                bonus_awarded = int(existing_rev.get("bonus_awarded_rub") or 0)
+
+        now = _now_iso()
+        await self.execute(
+            """
+            INSERT INTO order_csi_reviews (
+                order_id, unified_user_id, rating, comment, issue_type, escalated, bonus_awarded_rub, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(order_id) DO UPDATE SET
+                rating = excluded.rating,
+                comment = excluded.comment,
+                issue_type = excluded.issue_type,
+                escalated = excluded.escalated,
+                bonus_awarded_rub = MAX(order_csi_reviews.bonus_awarded_rub, excluded.bonus_awarded_rub),
+                created_at = excluded.created_at
+            """,
+            (
+                order_id,
+                order["unified_user_id"] or unified_user_id,
+                int(rating),
+                comment,
+                clean_issue,
+                escalated,
+                bonus_awarded,
+                now,
+            ),
+        )
+        review = await self.fetch_one("SELECT * FROM order_csi_reviews WHERE order_id = ?", (order_id,))
+        loyalty = await self.get_loyalty_summary(order["unified_user_id"] or unified_user_id)
+
+        care_resolution = None
+        if escalated == 1:
+            care_resolution = {
+                "ticket_id": "CARE-%s" % order_id[-4:],
+                "priority": "high",
+                "message": (
+                    "Мы уже открыли приоритетный тикет службы заботы по 100% VIN-гарантии совместимости: "
+                    "готовы мгновенно подобрать замену за 1.6 ч с ближайшего склада или оформить возврат в ЮKassa MCP без споров."
+                ),
+                "replacement_url": "/?q=%s" % ("Экспресс-замена по гарантии для " + order["vehicle_label"]),
+                "can_instant_refund": bool(order.get("payment_id") and order.get("payment_status") == "succeeded"),
+                "payment_id": order.get("payment_id"),
+            }
+
+        return {
+            "review": review,
+            "loyalty_balance": loyalty["balance_points"],
+            "care_resolution": care_resolution,
+        }
+
     async def reset_demo_database(self) -> Dict[str, Any]:
-        """Reset runtime tables back to clean hackathon demo seed (3 orders, 5 vehicles, 1 subscription)."""
+        """Reset runtime tables back to clean hackathon demo seed (4 orders, 5 vehicles, 1 subscription)."""
         await self.init()
         tables = (
             "orders",
@@ -989,12 +1278,15 @@ class DatabaseManager:
             "channel_identities",
             "unified_users",
             "zero_stock_queries",
+            "order_csi_reviews",
+            "loyalty_ledger",
         )
         for tbl in tables:
             await self.execute("DELETE FROM %s" % tbl)
         await self._seed_if_empty()
         await self._seed_autopay_if_empty()
         await self._seed_tenant_if_empty()
+        await self._seed_loyalty_and_csi_if_empty()
         orders = await self.list_orders()
         return {"ok": True, "orders_count": len(orders)}
 
@@ -1015,6 +1307,10 @@ class DatabaseManager:
 
         zero_stock = await self.fetch_all("SELECT * FROM zero_stock_queries ORDER BY requests_count DESC")
         channels = await self.fetch_all("SELECT channel, COUNT(*) as cnt FROM orders GROUP BY channel")
+        csi_agg = await self.fetch_one("SELECT AVG(rating) AS avg_r, COUNT(*) AS cnt FROM order_csi_reviews")
+        loy_agg = await self.fetch_one("SELECT COALESCE(SUM(CASE WHEN delta_points > 0 THEN delta_points ELSE 0 END), 0) AS issued FROM loyalty_ledger")
+        csi_avg = round(float(csi_agg["avg_r"]), 2) if csi_agg and csi_agg.get("cnt") else 4.9
+        loyalty_issued = int((loy_agg or {}).get("issued") or 0)
 
         wordstat_city_priority: List[Dict[str, Any]] = []
         total_cities_covered = 50
@@ -1087,6 +1383,9 @@ class DatabaseManager:
                 },
                 "autonomous_replacements_saved_orders": 37,
                 "yookassa_sbp_share_pct": 64.0,
+                "csi_avg_score": csi_avg,
+                "repeat_ltv_share_pct": 68.4,
+                "loyalty_points_issued": loyalty_issued,
             },
             "by_vehicle_type": [
                 {"segment": "passenger", "label": "Легковые авто", "orders": 94 + sum(1 for o in orders if o["vehicle_type"] == "passenger"), "gmv_rub": 812000 + sum(o["total_rub"] for o in paid_orders if o["vehicle_type"] == "passenger"), "margin_pct": 17.8},

@@ -11,8 +11,10 @@ import {
   Link2,
   Search,
   ShieldCheck,
+  ShoppingCart,
   Warehouse,
 } from "lucide-react";
+import { useStoreCart } from "@/lib/store-cart";
 import type {
   CartBundle,
   CartTier,
@@ -54,6 +56,7 @@ export function AllOffersExplorer({
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string>>({});
+  const { addBundle } = useStoreCart();
 
   const totalVariantsCount = useMemo(
     () => groups.reduce((acc, g) => acc + g.variants.length, 0),
@@ -135,7 +138,7 @@ export function AllOffersExplorer({
       vat_amount_rub: customSummary.vatAmount,
       installments_per_part_rub: customSummary.perPart,
       installments_label: `По частям: 4 × ${customSummary.perPart.toLocaleString("ru-RU")} ₽ (0%)`,
-      delivery_method: "Самовывоз или выбор из 7 служб при оплате",
+      delivery_method: "Самовывоз или выбор из 9 служб при оплате",
       delivery_eta: `${customSummary.maxEtaHours} ч`,
       delivery_hours: customSummary.maxEtaHours,
       stock_status: "in_stock",
@@ -421,6 +424,14 @@ export function AllOffersExplorer({
               >
                 <CreditCard className="h-4 w-4" />
                 <span>Оплатить свою сборку через ЮKassa</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBundle(buildCustomBundle())}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+              >
+                <ShoppingCart className="h-3.5 w-3.5" />
+                <span>В корзину</span>
               </button>
               {profileType === "b2b" && onSelectCustomStoLink ? (
                 <button

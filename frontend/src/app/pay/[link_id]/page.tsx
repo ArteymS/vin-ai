@@ -6,7 +6,9 @@ import {
   Building2,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
   Loader2,
+  RefreshCw,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
@@ -40,6 +42,22 @@ export default function StoPublicPayPage() {
     loadLink();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkId]);
+
+  async function handleCheckLiveStatus() {
+    if (!data) return;
+    setPaying(true);
+    try {
+      const res = await fetch(`/api/v1/payments/${encodeURIComponent(data.payment_id)}/status`);
+      if (res.ok) {
+        const st = await res.json();
+        if (st.status) {
+          setData({ ...data, status: st.status });
+        }
+      }
+    } finally {
+      setPaying(false);
+    }
+  }
 
   async function handlePayNow() {
     if (!data) return;
@@ -148,21 +166,73 @@ export default function StoPublicPayPage() {
         </div>
 
         {data.status !== "succeeded" ? (
-          <div className="mt-5 space-y-4">
+          <div className="mt-5 space-y-3">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <ShieldCheck className="h-4 w-4 text-vin-success" />
+                <span>100% гарантия совместимости по VIN · Безопасная оплата ЮKassa 54-ФЗ</span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-emerald-100/80">
+                Сразу после оплаты чек 54-ФЗ придёт на телефон/email, а СТО получит детали со склада в работу.
+              </div>
+            </div>
+
             {data.sbp_qr_data ? (
               <div className="flex justify-center">
                 <QrMatrix seed={data.sbp_qr_data} size={136} label="Оплата по СБП" />
               </div>
             ) : null}
-            <button
-              type="button"
-              disabled={paying}
-              onClick={handlePayNow}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-vin-success py-3 text-sm font-semibold text-slate-950 transition hover:brightness-110 disabled:opacity-60"
-            >
-              {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-              <span>Оплатить {data.client_total_rub.toLocaleString("ru-RU")} ₽ через ЮKassa СБП</span>
-            </button>
+
+            {(() => {
+              const liveCheckoutUrl =
+                data.confirmation_url ||
+                (data.sbp_qr_data && data.sbp_qr_data.startsWith("https://")
+                  ? data.sbp_qr_data
+                  : null);
+              return liveCheckoutUrl ? (
+                <>
+                  <a
+                    href={liveCheckoutUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-vin-success py-3 text-sm font-bold text-slate-950 transition hover:brightness-110"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    <span>Перейти к оплате {data.client_total_rub.toLocaleString("ru-RU")} ₽ в ЮKassa ↗</span>
+                  </a>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      disabled={paying}
+                      onClick={handleCheckLiveStatus}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 py-2.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-60"
+                    >
+                      {paying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                      <span>Проверить оплату в ЮKassa MCP</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={paying}
+                      onClick={handlePayNow}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-subtle bg-[#162442] py-2.5 text-xs font-medium text-vin-muted hover:text-vin-text disabled:opacity-60"
+                    >
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Демо-подтверждение (стенд)</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={paying}
+                  onClick={handlePayNow}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-vin-success py-3 text-sm font-semibold text-slate-950 transition hover:brightness-110 disabled:opacity-60"
+                >
+                  {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+                  <span>Оплатить {data.client_total_rub.toLocaleString("ru-RU")} ₽ через ЮKassa СБП</span>
+                </button>
+              );
+            })()}
           </div>
         ) : (
           <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs text-emerald-200">

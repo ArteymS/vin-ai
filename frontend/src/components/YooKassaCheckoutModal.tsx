@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  Award,
   CalendarClock,
   CheckCircle2,
   CreditCard,
@@ -24,6 +25,7 @@ import type {
   CartBundle,
   DecodedVehicle,
   DeliveryOption,
+  LoyaltySummary,
   PaymentMethodType,
   ProfileType,
   VehicleType,
@@ -36,6 +38,7 @@ interface YooKassaCheckoutModalProps {
   vehicleType: VehicleType;
   profileType: ProfileType;
   city: string;
+  onPaymentCreated?: () => void;
   onClose: () => void;
 }
 
@@ -75,6 +78,7 @@ export function YooKassaCheckoutModal({
   vehicleType,
   profileType,
   city,
+  onPaymentCreated,
   onClose,
 }: YooKassaCheckoutModalProps) {
   const [method, setMethod] = useState<PaymentMethodType>(
@@ -103,6 +107,8 @@ export function YooKassaCheckoutModal({
       "pickup"
   );
   const [deliveryLoading, setDeliveryLoading] = useState(false);
+  const [loyaltyBalance, setLoyaltyBalance] = useState<number>(0);
+  const [useBonusPoints, setUseBonusPoints] = useState<boolean>(false);
 
   const vehicleLabel = vehicle
     ? `${vehicle.brand} ${vehicle.model} (${vehicle.year})`
@@ -116,7 +122,11 @@ export function YooKassaCheckoutModal({
   const activeDeliveryCostRub = selectedCarrier
     ? selectedCarrier.client_price_rub
     : cart.delivery_cost_rub || 0;
-  const activeTotalRub = partsTotalRub + activeDeliveryCostRub;
+  const baseTotalRub = partsTotalRub + activeDeliveryCostRub;
+  const maxRedeemRub = Math.min(loyaltyBalance, Math.floor(baseTotalRub * 0.15));
+  const appliedBonusRub = useBonusPoints ? maxRedeemRub : 0;
+  const activeTotalRub = Math.max(100, baseTotalRub - appliedBonusRub);
+  const expectedCashbackPoints = Math.max(10, Math.round(activeTotalRub * 0.05));
   const activeVatRub = Math.round((activeTotalRub * (cart.vat_rate_pct ?? 5)) / 105);
   const activeDeliveryMethod = selectedCarrier
     ? `${selectedCarrier.carrier_name} · ${selectedCarrier.mode_label}`
@@ -164,6 +174,14 @@ export function YooKassaCheckoutModal({
     if (!cart.delivery_options || cart.delivery_options.length === 0) {
       void refreshDeliveryQuotes();
     }
+    fetch("/api/v1/garage/loyalty")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: LoyaltySummary | null) => {
+        if (d && typeof d.balance_points === "number") {
+          setLoyaltyBalance(d.balance_points);
+        }
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -191,12 +209,14 @@ export function YooKassaCheckoutModal({
           two_stage: isTwoStageApplicable && twoStage,
           save_payment_method: saveForAutopay,
           autopay_interval_days: saveForAutopay ? autopayDays : undefined,
+          bonus_points_used: appliedBonusRub,
         }),
       });
       if (!res.ok) {
         throw new Error(`Ошибка создания платежа (${res.status})`);
       }
       const data = await res.json();
+      onPaymentCreated?.();
       setPaymentState({
         orderId: data.order.id,
         paymentId: data.payment.payment_id,
@@ -325,7 +345,40 @@ export function YooKassaCheckoutModal({
                 В т.ч. НДС {cart.vat_rate_pct ?? 5}%:{" "}
                 {activeVatRub.toLocaleString("ru-RU")} ₽ · Чек 54-ФЗ (УСН Д−Р, vat_code=7)
               </p>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-subtle/60 pt-2 text-[11px]">
+                <span className="text-emerald-300">
+                  ✓ 100% VIN-гарантия совместимости · Возврат в 1 клик через ЮKassa MCP
+                </span>
+                <span className="font-semibold text-amber-300">
+                  +{expectedCashbackPoints} Баллов Гаража после оплаты
+                </span>
+              </div>
             </div>
+
+            {loyaltyBalance > 0 && maxRedeemRub > 0 ? (
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={useBonusPoints}
+                    onChange={(e) => setUseBonusPoints(e.target.checked)}
+                    className="accent-amber-400"
+                  />
+                  <div>
+                    <div className="flex items-center gap-1 font-semibold text-amber-200">
+                      <Award className="h-3.5 w-3.5" />
+                      <span>Списать Баллы Гаража (доступно {loyaltyBalance.toLocaleString("ru-RU")} ₽)</span>
+                    </div>
+                    <div className="text-[10px] text-amber-100/80">
+                      Скидка до 15% на этот заказ: −{maxRedeemRub.toLocaleString("ru-RU")} ₽
+                    </div>
+                  </div>
+                </div>
+                <span className="shrink-0 font-bold text-amber-300">
+                  −{maxRedeemRub.toLocaleString("ru-RU")} ₽
+                </span>
+              </label>
+            ) : null}
 
             {/* Multi-Carrier Delivery Selector */}
             <div className="space-y-2 rounded-xl border border-subtle bg-[#0A1120]/70 p-3">

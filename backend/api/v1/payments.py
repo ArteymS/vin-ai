@@ -99,6 +99,19 @@ async def create_payment(
     if pay_res.get("status") == "waiting_for_capture":
         order = await db.update_payment_and_order_status(pay_res["payment_id"], "waiting_for_capture") or order
 
+    # Redeem Garage loyalty points if requested
+    bonus_redeemed = 0
+    if req.bonus_points_used > 0:
+        loyalty = await db.get_loyalty_summary(unified_user_id)
+        bonus_redeemed = min(int(req.bonus_points_used), int(loyalty.get("balance_points") or 0))
+        if bonus_redeemed > 0:
+            await db.add_loyalty_entry(
+                unified_user_id=unified_user_id,
+                delta_points=-bonus_redeemed,
+                reason="Списание %d баллов при оплате заказа %s" % (bonus_redeemed, order_id),
+                order_id=order_id,
+            )
+
     # If user enabled save_payment_method -> create recurring autopay subscription
     subscription = None
     if req.save_payment_method and pay_res.get("saved_payment_method_id"):
@@ -120,6 +133,8 @@ async def create_payment(
         "order": order,
         "payment": pay_res,
         "subscription": subscription,
+        "bonus_points_redeemed": bonus_redeemed,
+        "cashback_points_pending": max(10, int(round(req.amount_rub * 0.05))),
         "mcp_call": {
             "server": call_rec.server_name,
             "tool": call_rec.tool_name,

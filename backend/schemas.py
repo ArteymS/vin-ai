@@ -176,6 +176,7 @@ class PaymentCreateRequest(BaseModel):
     two_stage: bool = False
     save_payment_method: bool = False
     autopay_interval_days: Optional[int] = Field(default=None, ge=7, le=365)
+    bonus_points_used: int = Field(default=0, ge=0, le=50000)
 
 
 class StoClientLinkCreateRequest(BaseModel):
@@ -276,3 +277,20 @@ class TenantConfigRequest(BaseModel):
 class YooKassaMcpTestRequest(BaseModel):
     yookassa_mcp_url: Optional[str] = Field(default="https://mcp.yookassa.ru", max_length=255)
     yookassa_mcp_token: Optional[str] = Field(default=None, max_length=512)
+
+
+class GarageAutoDecodeRequest(BaseModel):
+    vin_or_plate: str = Field(..., min_length=4, max_length=32)
+    vehicle_type: Optional[VehicleType] = None
+
+
+class VehicleMileageUpdateRequest(BaseModel):
+    mileage_km: int = Field(..., ge=0, le=5000000)
+    work_note: Optional[str] = Field(default=None, max_length=200)
+    cost_rub: int = Field(default=0, ge=0, le=5000000)
+
+
+class OrderCsiRequest(BaseModel):
+    rating: int = Field(..., ge=1, le=5)
+    comment: Optional[str] = Field(default=None, max_length=500)
+    issue_type: Optional[Literal["none", "wrong_fitment", "defect", "late_delivery", "other"]] = None

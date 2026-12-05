@@ -173,3 +173,23 @@ CREATE TABLE IF NOT EXISTS tenant_settings (
     llm_provider TEXT NOT NULL DEFAULT 'deterministic',
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS order_csi_reviews (
+    order_id TEXT PRIMARY KEY,
+    unified_user_id TEXT NOT NULL,
+    rating INTEGER NOT NULL,
+    comment TEXT,
+    issue_type TEXT,
+    escalated INTEGER NOT NULL DEFAULT 0,
+    bonus_awarded_rub INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS loyalty_ledger (
+    id TEXT PRIMARY KEY,
+    unified_user_id TEXT NOT NULL,
+    order_id TEXT,
+    delta_points INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
