@@ -1187,7 +1187,7 @@ class TestVinAiEcosystem(unittest.TestCase):
         # 1. Welcome payload + demo callback + HTTPS-only link button guardrail
         welcome = max_adapter.build_welcome_payload()
         btns = welcome["attachments"][0]["payload"]["buttons"]
-        self.assertEqual(len(btns), 4)
+        self.assertEqual(len(btns), 5)
 
         demo_cb = self.client.post(
             "/api/v1/channels/max/webhook",
@@ -1239,6 +1239,80 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertEqual(ping.status_code, 200)
         self.assertIn("latency_ms", ping.json())
         self.assertIn("provider", ping.json())
+
+    def test_18_max_in_chat_status_check_orders_and_garage(self) -> None:
+        # 1. Start welcome payload includes orders & garage buttons
+        start_res = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={"message": {"sender": {"user_id": 5002}, "body": {"text": "/start"}}},
+        )
+        self.assertEqual(start_res.status_code, 200)
+        btns = start_res.json()["max_api_payload"]["attachments"][0]["payload"]["buttons"]
+        self.assertEqual(len(btns), 5)
+
+        # 2. Run procurement via MAX -> pay via callback -> check pending -> simulate webhook -> check succeeded + PIN
+        msg_res = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={"message": {"sender": {"user_id": 5002}, "body": {"text": "Колодки Kia Rio"}}},
+        )
+        self.assertEqual(msg_res.status_code, 200)
+        first_pay_cb = msg_res.json()["max_api_payload"]["attachments"][0]["payload"]["buttons"][0][0]["payload"]
+        self.assertTrue(first_pay_cb.startswith("pay:"))
+
+        pay_res = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={
+                "update_type": "message_callback",
+                "callback": {"callback_id": "cb_pay_m", "user": {"user_id": 5002}, "payload": first_pay_cb},
+            },
+        )
+        self.assertEqual(pay_res.status_code, 200)
+        pay_data = pay_res.json()
+        pid = pay_data["payment"]["payment_id"]
+        oid = pay_data["order_id"]
+        pay_btns = pay_data["max_api_payload"]["attachments"][0]["payload"]["buttons"]
+        check_btns = [b["payload"] for row in pay_btns for b in row if str(b.get("payload", "")).startswith("check:")]
+        self.assertEqual(len(check_btns), 1)
+
+        # Check while pending
+        chk_pending = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={
+                "update_type": "message_callback",
+                "callback": {"callback_id": "cb_chk_1", "user": {"user_id": 5002}, "payload": check_btns[0]},
+            },
+        )
+        self.assertEqual(chk_pending.status_code, 200)
+        self.assertEqual(chk_pending.json()["payment_status"], "pending")
+
+        # Mark succeeded via webhook, then re-check inside MAX -> PIN & cashback message
+        self.client.post(f"/api/v1/payments/{pid}/simulate-webhook?event=payment.succeeded")
+        chk_ok = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={
+                "update_type": "message_callback",
+                "callback": {"callback_id": "cb_chk_2", "user": {"user_id": 5002}, "payload": check_btns[0]},
+            },
+        )
+        self.assertEqual(chk_ok.status_code, 200)
+        self.assertEqual(chk_ok.json()["payment_status"], "succeeded")
+        self.assertIn("ПИН-код приёмки заказа", chk_ok.json()["max_api_payload"]["text"])
+        self.assertIn(oid, chk_ok.json()["max_api_payload"]["text"])
+
+        # 3. Orders & Garage menu callbacks
+        ord_menu = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={"update_type": "message_callback", "callback": {"user": {"user_id": 5002}, "payload": "menu:orders"}},
+        )
+        self.assertEqual(ord_menu.status_code, 200)
+        self.assertIn("Ваши заказы VIN.AI", ord_menu.json()["max_api_payload"]["text"])
+
+        gar_menu = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={"update_type": "message_callback", "callback": {"user": {"user_id": 5002}, "payload": "menu:garage"}},
+        )
+        self.assertEqual(gar_menu.status_code, 200)
+        self.assertIn("Мой Гараж и Баллы", gar_menu.json()["max_api_payload"]["text"])
 
 
 if __name__ == "__main__":
