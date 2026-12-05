@@ -43,6 +43,7 @@ class Settings:
     gigachat_credentials: str
     gigachat_scope: str
     gigachat_model: str
+    gigachat_vision_model: str
     yandex_cloud_api_key: str
     yandex_folder_id: str
     yandex_gpt_model: str
@@ -130,6 +131,7 @@ def get_settings() -> Settings:
         gigachat_credentials=os.getenv("GIGACHAT_CREDENTIALS", ""),
         gigachat_scope=os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_B2B"),
         gigachat_model=os.getenv("GIGACHAT_MODEL", "GigaChat-2-Pro"),
+        gigachat_vision_model=os.getenv("GIGACHAT_VISION_MODEL", "GigaChat-Pro"),
         yandex_cloud_api_key=(os.getenv("YANDEX_CLOUD_API_KEY") or os.getenv("YC_API_KEY") or ""),
         yandex_folder_id=(os.getenv("YANDEX_FOLDER_ID") or os.getenv("YC_FOLDER_ID") or ""),
         yandex_gpt_model=os.getenv("YANDEX_GPT_MODEL", "yandexgpt/latest"),

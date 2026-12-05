@@ -1,16 +1,18 @@
-"""Real Yandex Vision OCR service for STS / PTS / VIN plates / STO work orders."""
+"""Multimodal OCR & Vision service (GigaChat Vision -> Yandex Vision OCR -> Fallback)."""
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from dotenv import load_dotenv
 
 from backend.config import BASE_DIR, settings
+from backend.llm_provider import _fetch_gigachat_token
 
 LATIN_LOOKALIKE = str.maketrans(
     {
@@ -110,14 +112,135 @@ def extract_vehicle_identifiers(text: str) -> Dict[str, Optional[str]]:
     }
 
 
+def _normalize_mime_str(mime_type: str, filename: str) -> str:
+    low = ("%s %s" % (mime_type, filename)).lower()
+    if "png" in low:
+        return "image/png"
+    if "webp" in low:
+        return "image/webp"
+    return "image/jpeg"
+
+
+async def _try_gigachat_vision(
+    clean_b64: str,
+    filename: str,
+    mime_type: str,
+    attachment_type: str,
+) -> Optional[str]:
+    """Recognize STS/PTS/work-order text or physical auto part via GigaChat Vision."""
+    if not settings.gigachat_credentials or settings.llm_provider == "deterministic":
+        return None
+    try:
+        img_bytes = base64.b64decode(clean_b64, validate=False)
+    except Exception:
+        return None
+    if len(img_bytes) < 64:
+        return None
+
+    token = await _fetch_gigachat_token()
+    if not token:
+        return None
+
+    norm_mime = _normalize_mime_str(mime_type, filename)
+    prompt_map = {
+        "part_photo": (
+            "Определи автозапчасть на фото (название, узел, марка/бренд, видимый артикул/OEM). "
+            "Ответь кратко на русском и перечисли все читаемые номера/маркировки."
+        ),
+        "sto_order_photo": (
+            "Извлеки весь текст с фото заказ-наряда СТО: марку и модель авто, VIN, госномер, "
+            "список требуемых запчастей и артикулы."
+        ),
+    }
+    user_prompt = prompt_map.get(
+        attachment_type,
+        "Распознай текст с изображения документа (СТС, ПТС, табличка VIN или деталь). "
+        "Укажи VIN (17 символов), номер кузова/Frame, госномер РФ, марку/модель авто и все артикулы.",
+    )
+    sys_prompt = (
+        "Ты OCR- и Vision-эксперт платформы автозапчастей VIN.AI. "
+        "Точно переписывай символы VIN, госномеров и артикулов без догадок."
+    )
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0, verify=False, trust_env=False) as client:
+            up_resp = await client.post(
+                "https://gigachat.devices.sberbank.ru/api/v1/files",
+                headers={"Authorization": "Bearer %s" % token},
+                files={"file": (filename or "document.jpg", img_bytes, norm_mime)},
+                data={"purpose": "general"},
+            )
+            if up_resp.status_code not in (200, 201):
+                return None
+            file_id = str((up_resp.json() or {}).get("id") or "").strip()
+            if not file_id:
+                return None
+
+            candidates: List[str] = []
+            for m in (settings.gigachat_vision_model, "GigaChat-Pro", "GigaChat-2-Pro"):
+                if m and m not in candidates:
+                    candidates.append(m)
+
+            for model_name in candidates:
+                chat_resp = await client.post(
+                    "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
+                    headers={
+                        "Authorization": "Bearer %s" % token,
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model_name,
+                        "temperature": 0.1,
+                        "max_tokens": 400,
+                        "messages": [
+                            {"role": "system", "content": sys_prompt},
+                            {
+                                "role": "user",
+                                "content": user_prompt,
+                                "attachments": [file_id],
+                            },
+                        ],
+                    },
+                )
+                if chat_resp.status_code == 200:
+                    choices = (chat_resp.json() or {}).get("choices") or []
+                    text = ((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
+                    if text:
+                        return text
+    except Exception:
+        return None
+    return None
+
+
 async def recognize_document_image(
     image_base64: str,
     filename: str = "document.jpg",
     mime_type: str = "image/jpeg",
     attachment_type: str = "sts_photo",
 ) -> Dict[str, Any]:
-    """Recognize text from STS/PTS/work-order image using Yandex Vision OCR with fallback."""
+    """Recognize text/parts via cascade: GigaChat Vision -> Yandex Vision OCR -> Fallback."""
     clean_b64 = _clean_b64(image_base64)
+
+    # 1. Primary Vision stage: GigaChat Vision (reads both documents & physical auto part photos)
+    giga_text = await _try_gigachat_vision(
+        clean_b64=clean_b64,
+        filename=filename,
+        mime_type=mime_type,
+        attachment_type=attachment_type,
+    )
+    if giga_text:
+        ids = extract_vehicle_identifiers(giga_text)
+        return {
+            "ocr_source": "gigachat_vision",
+            "filename": filename,
+            "extracted_text": giga_text[:1500],
+            "detected_vin": ids["vin"],
+            "detected_frame": ids["frame"],
+            "detected_plate": ids["plate"],
+            "note": "Распознано через GigaChat Vision (152-ФЗ РФ)",
+        }
+
+    # 2. Secondary OCR stage: Yandex Vision OCR
     key, fid = _resolve_yandex_creds()
 
     if key and fid and len(clean_b64) >= 64:
@@ -151,7 +274,7 @@ async def recognize_document_image(
                         "detected_vin": ids["vin"],
                         "detected_frame": ids["frame"],
                         "detected_plate": ids["plate"],
-                        "note": "Распознано через Yandex Vision OCR (152-ФЗ РФ)",
+                        "note": "Распознано через Yandex Vision OCR (резервный контур 152-ФЗ РФ)",
                     }
         except Exception:
             pass

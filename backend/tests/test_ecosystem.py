@@ -945,6 +945,82 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertTrue(vk_pay.json()["order_id"].startswith("ORD-VK-"))
         self.assertEqual(vk_pay.json()["vk_event_answer"]["event_id"], "vk_ev_1")
 
+    def test_14_gigachat_vision_and_yandex_ocr_cascade(self) -> None:
+        import base64
+        import httpx
+        from unittest.mock import AsyncMock, patch
+        import backend.ocr_service as ocr_mod
+
+        fake_img_b64 = base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 120).decode("ascii")
+        real_client_cls = httpx.AsyncClient
+
+        # Case 1: GigaChat Vision succeeds cleanly
+        def _giga_ok_handler(request: httpx.Request) -> httpx.Response:
+            u = str(request.url)
+            if "/api/v1/files" in u:
+                return httpx.Response(200, json={"id": "file_giga_1"})
+            if "/api/v1/chat/completions" in u:
+                return httpx.Response(
+                    200,
+                    json={
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": "СТС Toyota Camry XV70 VIN XW7BF4FK10S123456 Госномер А777ОР777"
+                                }
+                            }
+                        ]
+                    },
+                )
+            return httpx.Response(404)
+
+        class _GigaClient(real_client_cls):
+            def __init__(self, *args, **kwargs):
+                kwargs["transport"] = httpx.MockTransport(_giga_ok_handler)
+                super().__init__(*args, **kwargs)
+
+        # Case 2: GigaChat fails -> falls back to Yandex Vision OCR
+        def _giga_fail_yandex_ok(request: httpx.Request) -> httpx.Response:
+            u = str(request.url)
+            if "gigachat" in u:
+                return httpx.Response(500, text="GigaChat Vision temporary error")
+            if "ocr.api.cloud.yandex.net" in u:
+                return httpx.Response(
+                    200,
+                    json={"result": {"textAnnotation": {"fullText": "KIA RIO VIN Z94K241BAKR148920"}}},
+                )
+            return httpx.Response(404)
+
+        class _YandexClient(real_client_cls):
+            def __init__(self, *args, **kwargs):
+                kwargs["transport"] = httpx.MockTransport(_giga_fail_yandex_ok)
+                super().__init__(*args, **kwargs)
+
+        async def _run() -> None:
+            with patch.object(ocr_mod.settings, "llm_provider", "gigachat"), patch.object(
+                ocr_mod.settings, "gigachat_credentials", "mock-creds"
+            ), patch.object(ocr_mod.settings, "yandex_cloud_api_key", "yk-mock"), patch.object(
+                ocr_mod.settings, "yandex_folder_id", "folder-mock"
+            ), patch.object(
+                ocr_mod, "_fetch_gigachat_token", new=AsyncMock(return_value="giga-tok")
+            ):
+                with patch("backend.ocr_service.httpx.AsyncClient", _GigaClient):
+                    res1 = await ocr_mod.recognize_document_image(
+                        fake_img_b64, filename="sts.jpg", mime_type="image/jpeg"
+                    )
+                self.assertEqual(res1["ocr_source"], "gigachat_vision")
+                self.assertEqual(res1["detected_vin"], "XW7BF4FK10S123456")
+                self.assertEqual(res1["detected_plate"], "А777ОР777")
+
+                with patch("backend.ocr_service.httpx.AsyncClient", _YandexClient):
+                    res2 = await ocr_mod.recognize_document_image(
+                        fake_img_b64, filename="sts.jpg", mime_type="image/jpeg"
+                    )
+                self.assertEqual(res2["ocr_source"], "yandex_vision_ocr")
+                self.assertEqual(res2["detected_vin"], "Z94K241BAKR148920")
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()
