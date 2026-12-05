@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "VIN.AI — Автозапчасти",
+    "slug": "vin-ai",
+    "version": "1.0.0",
+    "scheme": "vinai",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A1120",
+    "primaryColor": "#0EA5E9",
+    "ios": {
+      "bundleIdentifier": "ru.vinai.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Сканирование СТС, ПТС, VIN-таблички и заказ-нарядов СТО",
+        "NSMicrophoneUsageDescription": "Голосовой поиск автозапчастей (ASR)",
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": ["vinai"]
+          }
+        ]
+      },
+      "entitlements": {
+        "aps-environment": "production"
+      }
+    },
+    "android": {
+      "package": "ru.vinai.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A1120"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "vinai",
+              "host": "payment",
+              "pathPrefix": "/callback"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "extra": {
+      "apiBaseUrl": "https://api.vin.ai/api/v1",
+      "localApiBaseUrl": "http://localhost:8000/api/v1",
+      "paymentDeepLink": "vinai://payment/callback"
+    }
+  }
+}

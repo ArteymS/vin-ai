@@ -1,0 +1,90 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vinai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vinai}
+      POSTGRES_USER: ${POSTGRES_USER:-vinai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vinai_dev_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - vinai_pg_data:/var/lib/postgresql/data
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vinai} -d ${POSTGRES_DB:-vinai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: vinai-backend
+    restart: unless-stopped
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      BACKEND_PORT: 8000
+      DATABASE_URL: ${DATABASE_URL:-postgresql://vinai:vinai_dev_pass@postgres:5432/vinai}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      YOOKASSA_MCP_TRANSPORT: ${YOOKASSA_MCP_TRANSPORT:-auto}
+      YOOKASSA_MCP_COMMAND: ${YOOKASSA_MCP_COMMAND:-}
+      YOOKASSA_MCP_URL: ${YOOKASSA_MCP_URL:-}
+      YOOKASSA_MCP_TOKEN: ${YOOKASSA_MCP_TOKEN:-}
+      YOOKASSA_TAX_SYSTEM_CODE: ${YOOKASSA_TAX_SYSTEM_CODE:-3}
+      YOOKASSA_VAT_CODE: ${YOOKASSA_VAT_CODE:-7}
+      SELLER_VAT_RATE_PCT: ${SELLER_VAT_RATE_PCT:-5}
+      DELIVERY_HANDLING_FEE_RUB: ${DELIVERY_HANDLING_FEE_RUB:-50}
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
+      YOOKASSA_WEBHOOK_SECRET: ${YOOKASSA_WEBHOOK_SECRET:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-deterministic}
+      LLM_MODEL: ${LLM_MODEL:-GigaChat-2-Pro}
+      GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      YANDEX_CLOUD_API_KEY: ${YANDEX_CLOUD_API_KEY:-}
+      YANDEX_FOLDER_ID: ${YANDEX_FOLDER_ID:-}
+      BERG_API_KEY: ${BERG_API_KEY:-}
+      ROSSKO_KEY1: ${ROSSKO_KEY1:-}
+      ROSSKO_KEY2: ${ROSSKO_KEY2:-}
+      ARMTEK_LOGIN: ${ARMTEK_LOGIN:-}
+      ARMTEK_PASSWORD: ${ARMTEK_PASSWORD:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      MAX_BOT_TOKEN: ${MAX_BOT_TOKEN:-}
+      VK_GROUP_TOKEN: ${VK_GROUP_TOKEN:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-replace-with-random-256-bit-secret-before-prod}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: vinai-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      BACKEND_INTERNAL_URL: http://backend:8000
+      NEXT_PUBLIC_SITE_URL: ${FRONTEND_URL:-http://localhost:3000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  vinai_pg_data:
