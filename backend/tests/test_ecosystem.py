@@ -377,7 +377,7 @@ class TestVinAiEcosystem(unittest.TestCase):
         )
         self.assertEqual(q_std.status_code, 200)
         opts_std = {o["id"]: o for o in q_std.json()["options"]}
-        self.assertEqual(len(opts_std), 7)
+        self.assertEqual(len(opts_std), 9)
         self.assertTrue(opts_std["ozon_delivery"]["available"])
         self.assertTrue(opts_std["yandex_ndd"]["available"])
         self.assertTrue(opts_std["russian_post"]["available"])
@@ -395,6 +395,9 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertFalse(opts_heavy["yandex_ndd"]["available"])
         self.assertFalse(opts_heavy["cdek_pvz"]["available"])
         self.assertTrue(opts_heavy["dellin_tk"]["available"])
+        self.assertTrue(opts_heavy["pek_tk"]["available"])
+        self.assertTrue(opts_heavy["baikal_tk"]["available"])
+        self.assertEqual(opts_heavy["pek_tk"]["handling_fee_rub"], 50)
         self.assertTrue(opts_heavy["yandex_express"]["available"])
 
         # Real PDF Invoice download check

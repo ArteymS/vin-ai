@@ -49,7 +49,7 @@
 
 Всего в экосистеме **4 MCP-сервера и 23 атомарных инструмента**:
 - `vinai-catalog-mcp` (4): `decode_vin_or_sts`, `search_parts_catalog`, `lookup_plate_number`, `verify_part_authenticity`
-- `vinai-suppliers-pricing-mcp` (7): `query_suppliers_offers`, `autonomous_replacement_check`, `autonomous_upsell_bundle`, `calculate_dynamic_pricing`, `reserve_supplier_stock`, `monitor_competitor_prices`, `calculate_delivery_options`
+- `vinai-suppliers-pricing-mcp` (7): `query_suppliers_offers`, `autonomous_replacement_check`, `autonomous_upsell_bundle`, `calculate_dynamic_pricing`, `reserve_supplier_stock`, `monitor_competitor_prices`, `calculate_delivery_options` (Яндекс Доставка, СДЭК, Деловые Линии, ПЭК, Байкал Сервис, Ozon, Почта России)
 - `vinai-yookassa-mcp` (9): `create_yookassa_payment`, `create_yookassa_invoice`, `capture_yookassa_payment`, `cancel_yookassa_payment`, `check_payment_status`, `list_yookassa_payments`, `create_refund`, `list_yookassa_refunds`, `manage_yookassa_autopay`
 - `vinai-erp-1c-mcp` (3): `sync_1c_work_order`, `export_1c_accounting_bundle`, `import_supplier_pricelist`
 

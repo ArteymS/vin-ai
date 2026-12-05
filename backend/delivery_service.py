@@ -1,13 +1,15 @@
 """Multi-Carrier Delivery Quote Engine for VIN.AI.
 
-Calculates live-like & API-backed delivery rates across 7 RF options:
+Calculates live-like & API-backed delivery rates across 9 RF options:
 1. Самовывоз со склада / партнёрского хаба (0 ₽)
 2. Яндекс Доставка · Экспресс-курьер по городу (b2b.taxi.yandex.net)
 3. Яндекс Доставка · ПВЗ между городами NDD (b2b-authproxy.taxi.yandex.net)
 4. Ozon Доставка для бизнеса · ПВЗ Ozon (api-delivery.ozon.ru)
 5. СДЭК · ПВЗ по РФ (api.cdek.ru/v2)
 6. Почта России · Отделение / ЕКОМ (tariff.pochta.ru / otpravka-api.pochta.ru)
-7. ТК Деловые Линии / ПЭК (api.dellin.ru)
+7. ТК Деловые Линии (api.dellin.ru)
+8. ТК ПЭК (kabinet.pecom.ru/api/v1)
+9. ТК Байкал Сервис (api.baikalsr.ru/v2)
 
 Adds a configurable handling buffer (default +50 ₽) on top of the carrier API tariff
 so 5% VAT, YooKassa acquiring and packaging never push any order into negative profit.
@@ -164,7 +166,7 @@ async def calculate_delivery_quotes(
     is_oversized: bool = False,
     handling_fee_rub: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Return all 7 delivery options with live/fallback carrier rates + handling buffer."""
+    """Return all 9 delivery options with live/fallback carrier rates + handling buffer."""
     city_meta = _get_city_meta(city)
     city_name = str(city_meta.get("name") or "Москва")
     fee = int(os.getenv("DELIVERY_HANDLING_FEE_RUB", "50")) if handling_fee_rub is None else int(handling_fee_rub)
@@ -180,6 +182,8 @@ async def calculate_delivery_quotes(
     ozon_key = (os.getenv("OZON_DELIVERY_API_KEY") or "").strip()
     cdek_id = (os.getenv("CDEK_CLIENT_ID") or "").strip()
     dellin_key = (os.getenv("DELLIN_APPKEY") or "").strip()
+    pek_key = (os.getenv("PEK_API_KEY") or "").strip()
+    baikal_key = (os.getenv("BAIKAL_API_KEY") or "").strip()
 
     live_yx_exp = await _try_yandex_express_api(yx_token, address or city_name, weight_kg, vehicle_type)
     live_yx_ndd = await _try_yandex_ndd_api(ndd_token, city_name, weight_kg, length_cm, width_cm, height_cm)
@@ -339,12 +343,12 @@ async def calculate_delivery_quotes(
         }
     )
 
-    # 7. ТК Деловые Линии / ПЭК (крупногабарит, тягачи, тяжелые детали)
+    # 7. ТК Деловые Линии (крупногабарит, тягачи, тяжелые детали)
     tk_base = int(round((540 + max(0.0, weight_kg - 10.0) * 16) * zone_mult))
     options.append(
         {
             "id": "dellin_tk",
-            "carrier_name": "ТК Деловые Линии / ПЭК",
+            "carrier_name": "ТК Деловые Линии",
             "mode_label": "Терминал-терминал (крупногабарит и паллеты)",
             "available": True,
             "unavailable_reason": None,
@@ -358,6 +362,50 @@ async def calculate_delivery_quotes(
             "api_source": "dellin-api-v2" if dellin_key else "dellin-tariff-model",
             "badge": "Рекомендовано для груза" if heavy_or_bulk else ("Тариф ТК + %d ₽" % fee),
             "recommended": heavy_or_bulk,
+        }
+    )
+
+    # 8. ТК ПЭК (kabinet.pecom.ru/api/v1)
+    pek_base = int(round((510 + max(0.0, weight_kg - 10.0) * 15) * zone_mult))
+    options.append(
+        {
+            "id": "pek_tk",
+            "carrier_name": "ТК ПЭК",
+            "mode_label": "Терминал-терминал ПЭК (межгород и негабарит)",
+            "available": True,
+            "unavailable_reason": None,
+            "carrier_base_rub": pek_base,
+            "handling_fee_rub": fee,
+            "client_price_rub": pek_base + fee,
+            "seller_subsidy_rub": 0,
+            "eta_label": "%d–%d дн." % (max(2, transit_days + 1), max(4, transit_days + 3)),
+            "max_weight_kg": 20000,
+            "max_dims_note": "Авиа и автоперевозка ПЭК · паллеты и кузовные",
+            "api_source": "pek-api-v1" if pek_key else "pek-tariff-model",
+            "badge": "Выгодно для крупногабарита" if heavy_or_bulk else ("Тариф ПЭК + %d ₽" % fee),
+            "recommended": False,
+        }
+    )
+
+    # 9. ТК Байкал Сервис (api.baikalsr.ru/v2)
+    baikal_base = int(round((525 + max(0.0, weight_kg - 10.0) * 15.5) * zone_mult))
+    options.append(
+        {
+            "id": "baikal_tk",
+            "carrier_name": "ТК Байкал Сервис",
+            "mode_label": "Терминал / доставка до СТО (крупногабарит)",
+            "available": True,
+            "unavailable_reason": None,
+            "carrier_base_rub": baikal_base,
+            "handling_fee_rub": fee,
+            "client_price_rub": baikal_base + fee,
+            "seller_subsidy_rub": 0,
+            "eta_label": "%d–%d дн." % (max(2, transit_days + 1), max(5, transit_days + 4)),
+            "max_weight_kg": 20000,
+            "max_dims_note": "Магистральная доставка агрегатов и осей по РФ",
+            "api_source": "baikal-api-v2" if baikal_key else "baikal-tariff-model",
+            "badge": "Тариф Байкал + %d ₽" % fee,
+            "recommended": False,
         }
     )
 

@@ -73,6 +73,9 @@ class Settings:
     pochta_api_token: str
     pochta_api_key: str
     dellin_appkey: str
+    pek_api_login: str
+    pek_api_key: str
+    baikal_api_key: str
     berg_api_key: str
     rossko_key1: str
     rossko_key2: str
@@ -157,6 +160,9 @@ def get_settings() -> Settings:
         pochta_api_token=os.getenv("POCHTA_API_TOKEN", ""),
         pochta_api_key=os.getenv("POCHTA_API_KEY", ""),
         dellin_appkey=os.getenv("DELLIN_APPKEY", ""),
+        pek_api_login=os.getenv("PEK_API_LOGIN", ""),
+        pek_api_key=os.getenv("PEK_API_KEY", ""),
+        baikal_api_key=os.getenv("BAIKAL_API_KEY", ""),
         berg_api_key=os.getenv("BERG_API_KEY", ""),
         rossko_key1=os.getenv("ROSSKO_KEY1", ""),
         rossko_key2=os.getenv("ROSSKO_KEY2", ""),

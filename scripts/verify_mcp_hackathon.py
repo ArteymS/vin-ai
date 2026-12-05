@@ -132,7 +132,7 @@ def main() -> int:
             assert ue["net_profit_card_rub"] >= 400
         return "4/4 carts profitable (>= 400 RUB net after 5%% VAT, USN & acquiring)"
 
-    # 5. Multi-carrier 7 options (+50 RUB) + oversized truck guard
+    # 5. Multi-carrier 9 options (+50 RUB) + oversized truck guard
     def check_delivery() -> str:
         res = client.post(
             "/api/v1/delivery/quote",
@@ -140,12 +140,14 @@ def main() -> int:
         )
         assert res.status_code == 200
         opts = res.json()["options"]
-        assert len(opts) == 7
+        assert len(opts) == 9
         by_id = {o["id"]: o for o in opts}
         assert by_id["ozon_delivery"]["available"] is False
         assert by_id["dellin_tk"]["available"] is True
+        assert by_id["pek_tk"]["available"] is True
+        assert by_id["baikal_tk"]["available"] is True
         assert by_id["dellin_tk"]["handling_fee_rub"] == 50
-        return "7 carriers, oversized blocks Ozon PVZ, TK fee=+50 RUB"
+        return "9 carriers (Яндекс/СДЭК/ДЛ/ПЭК/Байкал), oversized blocks Ozon PVZ, TK fee=+50 RUB"
 
     # 6. Two-stage hold -> reserve_supplier_stock -> capture
     def check_two_stage_capture() -> str:
