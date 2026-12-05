@@ -105,7 +105,7 @@ async def _call_active_llm(
             token = await _fetch_gigachat_token()
             if not token:
                 return None
-            async with httpx.AsyncClient(timeout=8.0, verify=False, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=15.0, verify=False, trust_env=False) as client:
                 resp = await client.post(
                     "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
                     headers={"Authorization": "Bearer %s" % token, "Content-Type": "application/json"},
