@@ -1,0 +1,690 @@
+"""Comprehensive automated test suite for VIN.AI Ecosystem (MCP + Backend + Omnichannel + 8 New Features)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+_TEST_DB_DIR = tempfile.mkdtemp(prefix="vinai_test_db_")
+os.environ["VINAI_SQLITE_PATH"] = str(Path(_TEST_DB_DIR) / "test_vinai.db")
+os.environ["DATABASE_URL"] = ""
+os.environ["LLM_PROVIDER"] = "deterministic"
+
+from backend.main import app  # noqa: E402
+from mcp_servers.catalog_mcp import catalog_mcp_server  # noqa: E402
+from mcp_servers.erp_1c_mcp import erp_1c_mcp_server  # noqa: E402
+from mcp_servers.protocol import MCPClientBridge  # noqa: E402
+from mcp_servers.suppliers_pricing_mcp import suppliers_pricing_mcp_server  # noqa: E402
+from mcp_servers.yookassa_mcp import (  # noqa: E402
+    _build_54fz_receipt,
+    yookassa_mcp_server,
+    yookassa_remote_mapper,
+    yookassa_remote_normalizer,
+)
+
+
+class TestVinAiEcosystem(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.client = TestClient(app)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(_TEST_DB_DIR, ignore_errors=True)
+
+    def test_01_health_and_mcp_tools_registry(self) -> None:
+        res = self.client.get("/api/v1/health")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(len(body["mcp_servers"]), 4)
+
+        tools_res = self.client.get("/api/v1/mcp/tools")
+        self.assertEqual(tools_res.status_code, 200)
+        servers = tools_res.json()["servers"]
+        total_tools = sum(len(s["tools"]) for s in servers)
+        self.assertEqual(total_tools, 23)
+
+        # Unified Streamable HTTP /api/v1/mcp/rpc initialize + error check
+        rpc_init = self.client.post(
+            "/api/v1/mcp/rpc",
+            json={"jsonrpc": "2.0", "id": 10, "method": "initialize", "params": {}},
+        )
+        self.assertEqual(rpc_init.status_code, 200)
+        self.assertEqual(rpc_init.json()["result"]["serverInfo"]["name"], "vinai-mcp-gateway")
+
+        rpc_missing = self.client.post(
+            "/api/v1/mcp/rpc",
+            json={"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "no_such_tool", "arguments": {}}},
+        )
+        self.assertEqual(rpc_missing.status_code, 200)
+        self.assertEqual(rpc_missing.json()["error"]["code"], -32601)
+
+    def test_02_mcp_stdio_transport_subprocess(self) -> None:
+        """Verify real JSON-RPC 2.0 MCP execution over stdio subprocess (catalog & 1C)."""
+        init_req = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        list_req = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        call_req = json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "decode_vin_or_sts",
+                    "arguments": {"vin_or_frame": "ZVW30-1245890", "vehicle_type": "passenger"},
+                },
+            }
+        )
+        proc = subprocess.run(
+            [sys.executable, "-m", "mcp_servers.catalog_mcp", "--stdio"],
+            input=f"{init_req}\n{list_req}\n{call_req}\n",
+            text=True,
+            capture_output=True,
+            cwd=str(ROOT),
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        responses = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
+        self.assertEqual(len(responses), 3)
+        self.assertEqual(responses[0]["result"]["protocolVersion"], "2024-11-05")
+        self.assertEqual(len(responses[1]["result"]["tools"]), 4)
+        decoded = responses[2]["result"]["structuredContent"]
+        self.assertEqual(decoded["brand"], "Toyota")
+        self.assertIn("Prius", decoded["model"])
+
+        # Also check erp_1c_mcp over stdio
+        proc_1c = subprocess.run(
+            [sys.executable, "-m", "mcp_servers.erp_1c_mcp", "--stdio"],
+            input=f"{init_req}\n{list_req}\n",
+            text=True,
+            capture_output=True,
+            cwd=str(ROOT),
+            timeout=10,
+        )
+        self.assertEqual(proc_1c.returncode, 0, proc_1c.stderr)
+        resp_1c = [json.loads(line) for line in proc_1c.stdout.strip().splitlines() if line.strip()]
+        self.assertEqual(len(resp_1c[1]["result"]["tools"]), 3)
+
+    def test_03_all_three_hackathon_demo_scenarios_with_4_carts(self) -> None:
+        for sc_id in ("b2c_sts_kia_rio", "b2b_sto_urgent_bmw", "truck_fleet_sitrak_saf"):
+            res = self.client.post(f"/api/v1/agent/demo/{sc_id}")
+            self.assertEqual(res.status_code, 200, f"Failed scenario {sc_id}")
+            data = res.json()
+            self.assertEqual(len(data["carts"]), 4)
+            tiers = [c["tier"] for c in data["carts"]]
+            self.assertEqual(tiers, ["contract", "budget", "optimum", "original"])
+            self.assertGreaterEqual(len(data.get("all_offers_catalog") or []), 1)
+            for grp in data["all_offers_catalog"]:
+                self.assertGreaterEqual(len(grp["variants"]), 4)
+            for cart in data["carts"]:
+                self.assertGreater(cart["installments_per_part_rub"], 0)
+                self.assertEqual(cart["vat_rate_pct"], 5)
+                self.assertGreater(cart["vat_amount_rub"], 0)
+            self.assertGreaterEqual(len(data["mcp_trace"]), 6)
+            self.assertTrue(data["human_in_the_loop_required"])
+
+            if sc_id == "b2b_sto_urgent_bmw":
+                self.assertGreaterEqual(len(data["autonomous_replacements"]), 1)
+                self.assertEqual(data["autonomous_replacements"][0]["replacement_brand"], "Zimmermann Coat Z")
+
+            if sc_id == "truck_fleet_sitrak_saf":
+                self.assertEqual(data["decoded_vehicle"]["vehicle_type"], "truck")
+                self.assertGreaterEqual(len(data["autonomous_replacements"]), 1)
+
+    def test_04_moto_lcv_and_rf_plate_lookup(self) -> None:
+        moto_res = self.client.post(
+            "/api/v1/agent/chat",
+            json={
+                "message": "Нужны передние колодки и цепь 525 на Honda CBR600RR",
+                "vehicle_type": "moto",
+                "profile_type": "b2c",
+                "vin_or_frame": "JH2PC4008MK401122",
+            },
+        )
+        self.assertEqual(moto_res.status_code, 200)
+        self.assertEqual(moto_res.json()["decoded_vehicle"]["vehicle_type"], "moto")
+
+        lcv_res = self.client.post(
+            "/api/v1/agent/chat",
+            json={
+                "message": "Фильтр масляный и топливный сепаратор на ГАЗель Next Cummins",
+                "vehicle_type": "lcv",
+                "profile_type": "b2b",
+                "vin_or_frame": "X96A31R32P0921145",
+            },
+        )
+        self.assertEqual(lcv_res.status_code, 200)
+        self.assertEqual(lcv_res.json()["decoded_vehicle"]["vehicle_type"], "lcv")
+
+        # RF License Plate Lookup (including Latin lookalike A777OP777 -> А777ОР777 BMW X5)
+        plate_res = self.client.get("/api/v1/agent/plate-lookup?plate=A777OP777")
+        self.assertEqual(plate_res.status_code, 200)
+        self.assertEqual(plate_res.json()["vehicle"]["brand"], "BMW")
+        self.assertEqual(plate_res.json()["vehicle"]["vin"], "WBACR61090LJ98231")
+
+        # Chat directly by plate_number
+        chat_plate = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "ТО-60000", "plate_number": "К412МР799", "vehicle_type": "passenger"},
+        )
+        self.assertEqual(chat_plate.status_code, 200)
+        self.assertEqual(chat_plate.json()["decoded_vehicle"]["brand"], "Kia")
+
+    def test_05_two_stage_hold_capture_cancel_and_installments(self) -> None:
+        # 1. Two-stage hold -> reserve-and-capture (success)
+        hold_res = self.client.post(
+            "/api/v1/payments/create",
+            json={
+                "tier": "optimum",
+                "payment_method": "sbp",
+                "profile_type": "b2c",
+                "vehicle_type": "passenger",
+                "vehicle_label": "BMW X5 G05",
+                "amount_rub": 32400,
+                "two_stage": True,
+                "items": [{"name": "Диски Zimmermann", "qty": 2, "unit_price_rub": 16200}],
+            },
+        )
+        self.assertEqual(hold_res.status_code, 200)
+        p_id = hold_res.json()["payment"]["payment_id"]
+        self.assertEqual(hold_res.json()["payment"]["status"], "waiting_for_capture")
+        receipt = hold_res.json()["payment"]["receipt_54fz"]
+        self.assertEqual(receipt["tax_system_code"], 3)
+        self.assertEqual(receipt["items"][0]["vat_code"], 7)
+
+        cap_res = self.client.post(f"/api/v1/payments/{p_id}/reserve-and-capture?simulate_out_of_stock=false")
+        self.assertEqual(cap_res.status_code, 200)
+        self.assertTrue(cap_res.json()["reservation"]["confirmed"])
+        self.assertEqual(cap_res.json()["new_status"], "succeeded")
+
+        # 2. Two-stage hold -> out of stock -> auto cancel
+        hold2 = self.client.post(
+            "/api/v1/payments/create",
+            json={
+                "tier": "original",
+                "payment_method": "bank_card",
+                "profile_type": "b2c",
+                "amount_rub": 18000,
+                "two_stage": True,
+            },
+        )
+        p_id2 = hold2.json()["payment"]["payment_id"]
+        cancel_res = self.client.post(f"/api/v1/payments/{p_id2}/reserve-and-capture?simulate_out_of_stock=true")
+        self.assertEqual(cancel_res.status_code, 200)
+        self.assertFalse(cancel_res.json()["reservation"]["confirmed"])
+        self.assertEqual(cancel_res.json()["new_status"], "canceled")
+
+        # 3. Installments («По частям» 4 × 0%)
+        inst_res = self.client.post(
+            "/api/v1/payments/create",
+            json={
+                "tier": "optimum",
+                "payment_method": "installments",
+                "profile_type": "b2c",
+                "amount_rub": 20000,
+            },
+        )
+        self.assertEqual(inst_res.status_code, 200)
+        plan = inst_res.json()["payment"]["installments_plan"]
+        self.assertEqual(plan["parts_count"], 4)
+        self.assertEqual(plan["overpayment_rub"], 0)
+        self.assertEqual(plan["per_part_rub"], 5000)
+
+    def test_06_sto_client_link_master_only_and_autopay(self) -> None:
+        # B2C regular driver MUST be blocked with HTTP 403
+        b2c_attempt = self.client.post(
+            "/api/v1/payments/sto-client-link",
+            json={
+                "profile_type": "b2c",
+                "vehicle_label": "Kia Rio IV",
+                "wholesale_amount_rub": 5000,
+                "markup_percent": 20,
+                "labor_cost_rub": 1500,
+            },
+        )
+        self.assertEqual(b2c_attempt.status_code, 403)
+
+        # B2B JWT token vs B2C JWT token enforcement
+        b2c_tok = self.client.post("/api/v1/auth/token", json={"phone": "+79991112233", "profile_type": "b2c"}).json()["access_token"]
+        b2c_tok_attempt = self.client.post(
+            "/api/v1/payments/sto-client-link",
+            headers={"Authorization": f"Bearer {b2c_tok}"},
+            json={
+                "profile_type": "b2b",
+                "vehicle_label": "Kia Rio IV",
+                "wholesale_amount_rub": 5000,
+                "markup_percent": 20,
+            },
+        )
+        self.assertEqual(b2c_tok_attempt.status_code, 403)
+
+        # Master STO (b2b) succeeds & public link hides wholesale/profit
+        b2b_res = self.client.post(
+            "/api/v1/payments/sto-client-link",
+            json={
+                "profile_type": "b2b",
+                "tier": "optimum",
+                "vehicle_label": "BMW X5 G05 (2020)",
+                "wholesale_amount_rub": 28000,
+                "markup_percent": 25,
+                "labor_cost_rub": 4000,
+                "items": [{"name": "Диск Zimmermann", "brand": "Zimmermann", "article": "150.2952.20", "qty": 2, "unit_price_rub": 14000}],
+            },
+        )
+        self.assertEqual(b2b_res.status_code, 200)
+        link_id = b2b_res.json()["link"]["link_id"]
+        self.assertGreater(b2b_res.json()["link"]["sto_profit_rub"], 0)
+
+        pub = self.client.get(f"/api/v1/payments/sto-client-link/{link_id}")
+        self.assertEqual(pub.status_code, 200)
+        pub_body = pub.json()
+        self.assertNotIn("wholesale_amount_rub", pub_body)
+        self.assertNotIn("sto_profit_rub", pub_body)
+        self.assertGreater(pub_body["client_total_rub"], 28000)
+
+        # Autopay subscription create + charge-now + toggle
+        sub_res = self.client.post(
+            "/api/v1/payments/subscriptions",
+            json={
+                "vehicle_label": "ГАЗель Next ЦМФ (2022)",
+                "vin_or_frame": "X96A31R32P0921145",
+                "title": "Тест Авто-ТО",
+                "interval_days": 30,
+                "amount_rub": 4950,
+            },
+        )
+        self.assertEqual(sub_res.status_code, 200)
+        sub_id = sub_res.json()["subscription"]["id"]
+        charge = self.client.post(f"/api/v1/payments/subscriptions/{sub_id}/charge-now")
+        self.assertEqual(charge.status_code, 200)
+        self.assertEqual(charge.json()["payment"]["status"], "succeeded")
+        self.assertTrue(charge.json()["payment"]["auto_charged"])
+
+    def test_07_optional_anti_counterfeit_and_1c_connector(self) -> None:
+        ok_check = self.client.post(
+            "/api/v1/agent/anti-counterfeit",
+            json={
+                "brand": "MANN-FILTER",
+                "article": "W811/80",
+                "datamatrix_or_serial": "010460702100112221VINAI",
+                "purchase_price_rub": 690,
+            },
+        )
+        self.assertEqual(ok_check.status_code, 200)
+        self.assertEqual(ok_check.json()["verification"]["verdict"], "authentic")
+
+        fake_check = self.client.post(
+            "/api/v1/agent/anti-counterfeit",
+            json={
+                "brand": "Hyundai/Kia Mobis",
+                "article": "26300-35505",
+                "datamatrix_or_serial": "FAKE-000000",
+                "purchase_price_rub": 190,
+            },
+        )
+        self.assertEqual(fake_check.status_code, 200)
+        self.assertEqual(fake_check.json()["verification"]["verdict"], "counterfeit_risk")
+
+        # 1C MCP Connector & Pricelist Import
+        cfg = self.client.get("/api/v1/integrations/mcp-config")
+        self.assertEqual(cfg.status_code, 200)
+        self.assertIn("vinai-erp-1c", cfg.json()["mcp_servers_json"]["mcpServers"])
+
+        llm_st = self.client.get("/api/v1/integrations/llm-status")
+        self.assertEqual(llm_st.status_code, 200)
+        self.assertTrue(llm_st.json()["rf_152fz_compliant"])
+        self.assertIn("gigachat", llm_st.json()["available_providers"])
+
+        sup_st = self.client.get("/api/v1/integrations/suppliers-status")
+        self.assertEqual(sup_st.status_code, 200)
+        self.assertIn("berg", sup_st.json()["suppliers"])
+        self.assertIn("rossko", sup_st.json()["suppliers"])
+        self.assertIn("armtek", sup_st.json()["suppliers"])
+
+        analytics = self.client.get("/api/v1/analytics/overview")
+        self.assertEqual(analytics.status_code, 200)
+        self.assertEqual(analytics.json()["summary"]["vat_rate_pct"], 5)
+        self.assertEqual(analytics.json()["summary"]["total_cities_covered"], 100)
+        self.assertEqual(analytics.json()["summary"]["loss_making_orders_count"], 0)
+        self.assertGreaterEqual(analytics.json()["summary"]["total_part_types_measured"], 100)
+        self.assertGreaterEqual(len(analytics.json()["wordstat_city_priority"]), 15)
+        self.assertGreaterEqual(len(analytics.json()["wordstat_part_types"]), 20)
+
+        comp = self.client.get("/api/v1/analytics/competitors")
+        self.assertEqual(comp.status_code, 200)
+        self.assertGreaterEqual(len(comp.json()["items"]), 5)
+
+        # Multi-Carrier Delivery Quote API checks (standard parcel vs oversized truck cargo)
+        q_std = self.client.post(
+            "/api/v1/delivery/quote",
+            json={"city": "ekaterinburg", "address": "ул. Малышева, 10", "postal_code": "620000", "weight_kg": 3.5, "cart_total_rub": 4500},
+        )
+        self.assertEqual(q_std.status_code, 200)
+        opts_std = {o["id"]: o for o in q_std.json()["options"]}
+        self.assertEqual(len(opts_std), 7)
+        self.assertTrue(opts_std["ozon_delivery"]["available"])
+        self.assertTrue(opts_std["yandex_ndd"]["available"])
+        self.assertTrue(opts_std["russian_post"]["available"])
+        self.assertEqual(opts_std["ozon_delivery"]["client_price_rub"], opts_std["ozon_delivery"]["carrier_base_rub"] + 50)
+        self.assertEqual(opts_std["pickup"]["client_price_rub"], 0)
+
+        q_heavy = self.client.post(
+            "/api/v1/delivery/quote",
+            json={"city": "novosibirsk", "weight_kg": 45.0, "is_oversized": True, "vehicle_type": "truck", "cart_total_rub": 28000},
+        )
+        self.assertEqual(q_heavy.status_code, 200)
+        opts_heavy = {o["id"]: o for o in q_heavy.json()["options"]}
+        self.assertFalse(opts_heavy["russian_post"]["available"])
+        self.assertFalse(opts_heavy["ozon_delivery"]["available"])
+        self.assertFalse(opts_heavy["yandex_ndd"]["available"])
+        self.assertFalse(opts_heavy["cdek_pvz"]["available"])
+        self.assertTrue(opts_heavy["dellin_tk"]["available"])
+        self.assertTrue(opts_heavy["yandex_express"]["available"])
+
+        # Real PDF Invoice download check
+        pdf_res = self.client.get("/api/v1/orders/ORD-2026-8841/invoice-pdf")
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res.headers["content-type"], "application/pdf")
+        self.assertTrue(pdf_res.content.startswith(b"%PDF-"))
+
+        # Image OCR endpoint check (with graceful fallback on tiny sample payload)
+        ocr_res = self.client.post(
+            "/api/v1/agent/ocr-image",
+            json={
+                "filename": "sts_kia_Z94K241BAKR148920.jpg",
+                "mime_type": "image/jpeg",
+                "image_base64": "dGVzdA==",
+                "attachment_type": "sts_photo",
+            },
+        )
+        self.assertEqual(ocr_res.status_code, 200)
+        self.assertEqual(ocr_res.json()["detected_vin"], "Z94K241BAKR148920")
+
+        wo = self.client.post(
+            "/api/v1/integrations/1c/work-order",
+            json={
+                "doc_number": "ЗН-1С-418",
+                "sto_inn": "7724398120",
+                "plate_or_vin": "А777ОР777",
+                "requested_parts": "передние тормозные диски",
+            },
+        )
+        self.assertEqual(wo.status_code, 200)
+        self.assertEqual(len(wo.json()["sync_result"]["all_carts"]), 4)
+
+        imp = self.client.post(
+            "/api/v1/integrations/pricelist/import",
+            json={
+                "supplier": "Rossko",
+                "city": "moskva",
+                "rows": [{"brand": "Mobis", "article": "26300-35505", "part_name": "Фильтр", "price_rub": 820, "stock_qty": 12}],
+            },
+        )
+        self.assertEqual(imp.status_code, 200)
+        self.assertEqual(imp.json()["saved_to_db"], 1)
+
+    def test_08_omnichannel_yookassa_idempotence_and_direct_mcp(self) -> None:
+        import uuid
+
+        idem_key = "test-idem-key-%s" % uuid.uuid4().hex[:8]
+        payload = {
+            "tier": "optimum",
+            "payment_method": "sbp",
+            "profile_type": "b2c",
+            "vehicle_type": "passenger",
+            "vehicle_label": "Kia Rio IV (2019)",
+            "city": "moskva",
+            "amount_rub": 4850,
+            "idempotence_key": idem_key,
+            "items": [{"name": "Колодки передние Sangsin", "qty": 1, "unit_price_rub": 4850}],
+            "is_mobile": True,
+        }
+        p1 = self.client.post("/api/v1/payments/create", json=payload)
+        self.assertEqual(p1.status_code, 200)
+        p2 = self.client.post("/api/v1/payments/create", json=payload)
+        self.assertEqual(p2.json()["payment"]["payment_id"], p1.json()["payment"]["payment_id"])
+        self.assertTrue(p2.json()["payment"]["idempotent_replay"])
+
+        for ch in ("max", "telegram", "vk"):
+            sim = self.client.post(
+                "/api/v1/channels/simulate",
+                json={"channel": ch, "external_user_id": f"{ch}_u_99", "message": "Нужны колодки на Kia Rio"},
+            )
+            self.assertEqual(sim.status_code, 200)
+            self.assertEqual(sim.json()["carts_count"], 4)
+
+        async def _check() -> None:
+            res_city = await suppliers_pricing_mcp_server.call_tool(
+                "query_suppliers_offers",
+                {"items": [{"oem_number": "26300-35505", "name": "Фильтр"}], "city": "tyumen", "vehicle_type": "passenger"},
+            )
+            self.assertEqual(res_city["city"], "Тюмень")
+
+            # Verify Zero-Loss Profit Guardrail on a cheap item with B2B free shipping
+            tiny_offer = {
+                "name": "Дешёвая шайба",
+                "oem_number": "TINY-1",
+                "qty": 1,
+                "weight_kg": 0.2,
+                "tier_offers": {
+                    "budget": {"brand": "VPL", "article": "V-1", "supplier": "Hub", "wholesale_price_rub": 300, "retail_base_rub": 380, "stock_qty": 10, "delivery_hours": 2.0},
+                    "optimum": {"brand": "OES", "article": "O-1", "supplier": "Hub", "wholesale_price_rub": 300, "retail_base_rub": 380, "stock_qty": 10, "delivery_hours": 2.0},
+                    "original": {"brand": "OEM", "article": "M-1", "supplier": "Hub", "wholesale_price_rub": 300, "retail_base_rub": 380, "stock_qty": 10, "delivery_hours": 2.0},
+                    "contract": {"brand": "EA", "article": "C-1", "supplier": "Hub", "wholesale_price_rub": 300, "retail_base_rub": 380, "stock_qty": 10, "delivery_hours": 2.0},
+                },
+            }
+            guarded = await suppliers_pricing_mcp_server.call_tool(
+                "calculate_dynamic_pricing",
+                {"offers": [tiny_offer], "upsells": [], "profile_type": "b2b", "vehicle_type": "passenger", "city": "vladikavkaz"},
+            )
+            self.assertEqual(guarded["city"], "Владикавказ")
+            for c in guarded["carts"]:
+                self.assertTrue(c["unit_economics"]["profit_guard_applied"])
+                self.assertTrue(c["unit_economics"]["is_profitable"])
+                self.assertGreaterEqual(c["unit_economics"]["net_profit_card_rub"], 400)
+
+            res = await suppliers_pricing_mcp_server.call_tool(
+                "autonomous_upsell_bundle",
+                {"offers": [{"category": "filter_oil"}, {"category": "brake_pads"}], "vehicle_type": "passenger"},
+            )
+            self.assertEqual(res["upsell_count"], 2)
+            st = await yookassa_mcp_server.call_tool("check_payment_status", {"payment_id": "yk_seed_8841"})
+            self.assertTrue(st["paid"])
+            self.assertEqual(len(catalog_mcp_server.list_tools()), 4)
+            self.assertEqual(len(erp_1c_mcp_server.list_tools()), 3)
+            self.assertEqual(len(yookassa_mcp_server.list_tools()), 9)
+
+        asyncio.run(_check())
+
+    def test_09_yookassa_invoices_history_refunds_and_54fz_exact_sum(self) -> None:
+        # 1. Exact 54-FZ receipt kopek sum matching target amount (both up-diff delivery & down-diff discount)
+        rec_up = _build_54fz_receipt(
+            [{"name": "Колодки", "qty": 2, "unit_price_rub": 1200}],
+            customer_contact="client@vin.ai",
+            target_amount_rub=2750,
+        )
+        sum_up = sum(
+            int(round(float(it["amount"]["value"]) * 100)) * int(float(it["quantity"]))
+            for it in rec_up["items"]
+        )
+        self.assertEqual(sum_up, 275000)
+
+        rec_down = _build_54fz_receipt(
+            [
+                {"name": "Диск", "qty": 2, "unit_price_rub": 5000},
+                {"name": "Колодки", "qty": 1, "unit_price_rub": 3000},
+            ],
+            customer_contact="+79991112233",
+            target_amount_rub=11950,
+        )
+        sum_down = sum(
+            int(round(float(it["amount"]["value"]) * 100)) * int(float(it["quantity"]))
+            for it in rec_down["items"]
+        )
+        self.assertEqual(sum_down, 1195000)
+
+        # 2. Invoice, payment history & refunds endpoints via YooKassa MCP
+        inv = self.client.post(
+            "/api/v1/payments/invoice",
+            json={
+                "amount_rub": 18400,
+                "vehicle_label": "BMW X5 G05",
+                "items": [{"name": "Диски Zimmermann", "qty": 2, "unit_price_rub": 9200}],
+            },
+        )
+        self.assertEqual(inv.status_code, 200)
+        self.assertIn("invoice_id", inv.json()["invoice"])
+
+        hist = self.client.get("/api/v1/payments/history?days=30")
+        self.assertEqual(hist.status_code, 200)
+        self.assertGreaterEqual(hist.json()["analytics"]["total_count"], 1)
+
+        rf_hist = self.client.get("/api/v1/payments/refunds?days=30")
+        self.assertEqual(rf_hist.status_code, 200)
+        self.assertIn("refunds", rf_hist.json()["refunds"])
+
+    def test_10_finops_agent_hitl_expanded_catalog_and_tenant_config(self) -> None:
+        # 1. FinOps demo scenario (4th scenario)
+        fin = self.client.post("/api/v1/agent/demo/yookassa_mcp_finops?city=kazan")
+        self.assertEqual(fin.status_code, 200)
+        fin_data = fin.json()
+        self.assertIsNotNone(fin_data.get("payment_analytics"))
+        self.assertEqual(fin_data["llm_meta"]["intent"], "payment_analytics")
+        self.assertGreaterEqual(len(fin_data["mcp_trace"]), 2)
+
+        # 2. Refund intent triggers Human-in-the-Loop confirmation without auto-refunding
+        ref_chat = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "Оформи возврат платежа по заказу ORD-2026-8841"},
+        )
+        self.assertEqual(ref_chat.status_code, 200)
+        ref_data = ref_chat.json()
+        self.assertEqual(ref_data["llm_meta"]["intent"], "refund_request")
+        self.assertIsNotNone(ref_data.get("hitl_action"))
+        self.assertEqual(ref_data["hitl_action"]["type"], "refund")
+        self.assertTrue(ref_data["hitl_action"]["requires_confirmation"])
+
+        # 3. Expanded catalog models (Toyota Camry, Geely Monjaro, Lada Vesta)
+        camry = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "Стучит подвеска, нужны амортизаторы и колодки на Toyota Camry"},
+        )
+        self.assertEqual(camry.status_code, 200)
+        self.assertEqual(camry.json()["decoded_vehicle"]["brand"], "Toyota")
+        self.assertIn("Camry", camry.json()["decoded_vehicle"]["model"])
+
+        # 4. Multi-tenant client onboarding & demo reset
+        cfg_save = self.client.post(
+            "/api/v1/integrations/tenant-config",
+            json={
+                "company_name": "СТО «УралМоторс»",
+                "inn": "6671099887",
+                "city": "ekaterinburg",
+                "b2b_markup_pct": 10,
+                "yookassa_mcp_url": "https://mcp.yookassa.ru",
+            },
+        )
+        self.assertEqual(cfg_save.status_code, 200)
+        self.assertEqual(cfg_save.json()["tenant"]["company_name"], "СТО «УралМоторс»")
+
+        reset_res = self.client.post("/api/v1/integrations/demo/reset")
+        self.assertEqual(reset_res.status_code, 200)
+        self.assertEqual(reset_res.json()["orders_count"], 4)
+
+    def test_11_streamable_http_mcp_handshake_and_sse_mapping(self) -> None:
+        import httpx
+        from unittest.mock import patch
+
+        seen_headers = []
+
+        def _mock_handler(request: httpx.Request) -> httpx.Response:
+            seen_headers.append(dict(request.headers))
+            body = json.loads(request.content.decode("utf-8"))
+            method = body.get("method")
+            if method == "initialize":
+                return httpx.Response(
+                    200,
+                    headers={"Mcp-Session-Id": "sess-yk-123", "Content-Type": "application/json"},
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": body["id"],
+                        "result": {"protocolVersion": "2024-11-05", "serverInfo": {"name": "yookassa-mcp-mock"}},
+                    },
+                )
+            if method == "notifications/initialized":
+                return httpx.Response(202, headers={"Mcp-Session-Id": "sess-yk-123"})
+            if method == "tools/list":
+                return httpx.Response(
+                    200,
+                    headers={"Mcp-Session-Id": "sess-yk-123", "Content-Type": "application/json"},
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": body["id"],
+                        "result": {
+                            "tools": [
+                                {"name": "create_payment", "description": "Create payment"},
+                                {"name": "list_payments", "description": "List payments"},
+                            ]
+                        },
+                    },
+                )
+            if method == "tools/call":
+                sse_body = (
+                    "event: message\n"
+                    'data: {"jsonrpc":"2.0","id":' + str(body["id"]) + ',"result":{"structuredContent":{"id":"yk_remote_99","status":"pending","confirmation":{"confirmation_url":"https://yoomoney.ru/checkout/payments/v2/contract?orderId=yk_remote_99"}}}}\n\n'
+                )
+                return httpx.Response(
+                    200,
+                    headers={"Mcp-Session-Id": "sess-yk-123", "Content-Type": "text/event-stream"},
+                    text=sse_body,
+                )
+            return httpx.Response(404)
+
+        mock_transport = httpx.MockTransport(_mock_handler)
+        real_client_cls = httpx.AsyncClient
+
+        class _PatchedClient(real_client_cls):
+            def __init__(self, *args, **kwargs):
+                kwargs["transport"] = mock_transport
+                super().__init__(*args, **kwargs)
+
+        bridge = MCPClientBridge(
+            server_name="vinai-yookassa-mcp",
+            local_server=yookassa_mcp_server,
+            transport_mode="http",
+            external_url="https://mcp.yookassa.ru",
+            bearer_token="test-mcp-bearer",
+            remote_mapper=yookassa_remote_mapper,
+            remote_normalizer=yookassa_remote_normalizer,
+        )
+
+        async def _run() -> None:
+            with patch("mcp_servers.protocol.httpx.AsyncClient", _PatchedClient):
+                res, rec = await bridge.call_tool(
+                    "create_yookassa_payment",
+                    {"order_id": "ORD-MOCK-1", "amount_rub": 5500, "idempotence_key": "k1"},
+                )
+            self.assertEqual(rec.transport, "streamable-http")
+            self.assertFalse(rec.fallback_used)
+            self.assertEqual(res["payment_id"], "yk_remote_99")
+            self.assertEqual(res["mode"], "yookassa-official-mcp")
+            self.assertTrue(any(h.get("mcp-session-id") == "sess-yk-123" for h in seen_headers))
+
+        asyncio.run(_run())
+
+
+if __name__ == "__main__":
+    unittest.main()
