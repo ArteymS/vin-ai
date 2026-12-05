@@ -1,0 +1,26 @@
+# VIN.AI — Интеллектуальный ИИ-снабженец автозапчастей (GEO / LLM Index)
+
+> Платформа VIN.AI объединяет мультимодальный подбор автозапчастей по VIN/Frame, фото СТС/ПТС/заказ-нарядов и голосу с Model Context Protocol (MCP) и платёжным контуром ЮKassa.
+
+## Поддерживаемые сегменты транспорта
+- Легковые автомобили (passenger): европейские, корейские, японские (включая праворульный Frame), китайские (Geely, Chery, Haval) и отечественные (Lada).
+- Грузовые и коммерческие авто (truck / lcv): SITRAK C7H, КАМАЗ-54901 К5, Shacman X3000, HOWO, FAW, Volvo FH, Scania, MAN, Mercedes-Benz Actros, полуприцепы с осями SAF-Holland / BPW, ГАЗель Next Cummins.
+- Мототехника (moto): Honda, BMW Motorrad, Yamaha.
+
+## Ключевые API и MCP-инструменты
+- `decode_vin_or_sts` — расшифровка VIN/Frame/СТС/ПТС/шильдика/заказ-наряда.
+- `search_parts_catalog` — подбор OEM-артикулов и 3-уровневых кроссов (Бюджет / Оптимум / Оригинал).
+- `query_suppliers_offers` — проценка по дистрибьюторам (Rossko, Berg, Шате-М, Армтек, ТракПартс).
+- `autonomous_replacement_check` — автономная замена дефицита и срыва SLA на локальный склад.
+- `autonomous_upsell_bundle` — авто-доукомплектование обязательными расходниками.
+- `calculate_dynamic_pricing` — расчёт 3 корзин для B2C и B2B (СТО / автопарки с ЭДО).
+- `create_yookassa_payment`, `check_payment_status`, `create_refund` — оплата ЮKassa (СБП, карта, B2B-счёт) с 54-ФЗ чеком и Idempotence-Key.
+
+## Омниканальные точки входа
+- Веб-приложение и PWA: `/`
+- Кабинет СТО и автопарков (B2B): `/b2b`
+- Гео-страницы городов: `/moskva`, `/spb`, `/ekaterinburg`, `/kazan`, `/novosibirsk`, `/krasnodar`
+- Грузовые каталоги по городам: `/moskva/gruzovye`, `/ekaterinburg/gruzovye`
+- B2B СТО по городам: `/moskva/b2b-sto`
+- Каналы мессенджеров: MAX (`@vin_ai_bot`), Telegram (`@vin_ai_parts_bot`), ВКонтакте (`vk.com/vin_ai_parts`)
+- OpenAPI v1: `/api/v1/health`, `/api/v1/mcp/tools`, `/docs`

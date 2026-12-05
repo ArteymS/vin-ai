@@ -1,0 +1,48 @@
+{
+  "name": "VIN.AI — ИИ-снабженец автозапчастей",
+  "short_name": "VIN.AI",
+  "description": "Интеллектуальный подбор и заказ автозапчастей по VIN/Frame, фото СТС и голосу для легковых, грузовых авто и мото с оплатой через ЮKassa.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0A1120",
+  "theme_color": "#0A1120",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "AI-Подбор по VIN/СТС",
+      "url": "/",
+      "description": "Подобрать 4 корзины запчастей за 10 секунд"
+    },
+    {
+      "name": "Мой гараж / Автопарк",
+      "url": "/garage",
+      "description": "Сохранённые авто и ТО в 1 клик"
+    },
+    {
+      "name": "Заказы и доставка",
+      "url": "/orders",
+      "description": "Трекинг и повтор заказов ЮKassa"
+    },
+    {
+      "name": "Кабинет СТО (B2B)",
+      "url": "/b2b",
+      "description": "Одно окно, опт и заказ-наряды"
+    }
+  ]
+}
