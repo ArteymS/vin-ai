@@ -25,6 +25,7 @@ from mcp_servers.protocol import MCPCallRecord, MCPClientBridge
 from mcp_servers.suppliers_pricing_mcp import suppliers_pricing_mcp_server
 from mcp_servers.yookassa_mcp import (
     yookassa_mcp_server,
+    yookassa_remote_fallback_mapper,
     yookassa_remote_mapper,
     yookassa_remote_normalizer,
 )
@@ -56,6 +57,7 @@ class AgentOrchestrator:
             timeout_seconds=settings.mcp_timeout_seconds,
             remote_mapper=yookassa_remote_mapper,
             remote_normalizer=yookassa_remote_normalizer,
+            remote_fallback_mapper=yookassa_remote_fallback_mapper,
         )
         self.erp_1c_bridge = MCPClientBridge(
             server_name="vinai-erp-1c-mcp",

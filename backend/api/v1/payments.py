@@ -123,6 +123,7 @@ async def create_payment(
             "tool": call_rec.tool_name,
             "transport": call_rec.transport,
             "latency_ms": call_rec.latency_ms,
+            "notes": call_rec.notes,
         },
     }
 
@@ -487,6 +488,7 @@ async def create_yookassa_invoice(
             "tool": call_rec.tool_name,
             "transport": call_rec.transport,
             "latency_ms": call_rec.latency_ms,
+            "notes": call_rec.notes,
         },
     }
 
@@ -514,6 +516,7 @@ async def get_yookassa_payments_history(
             "tool": call_rec.tool_name,
             "transport": call_rec.transport,
             "latency_ms": call_rec.latency_ms,
+            "notes": call_rec.notes,
         },
     }
 
@@ -541,6 +544,7 @@ async def get_yookassa_refunds_history(
             "tool": call_rec.tool_name,
             "transport": call_rec.transport,
             "latency_ms": call_rec.latency_ms,
+            "notes": call_rec.notes,
         },
     }
 

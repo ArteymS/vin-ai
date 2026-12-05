@@ -22,6 +22,8 @@ _TEST_DB_DIR = tempfile.mkdtemp(prefix="vinai_test_db_")
 os.environ["VINAI_SQLITE_PATH"] = str(Path(_TEST_DB_DIR) / "test_vinai.db")
 os.environ["DATABASE_URL"] = ""
 os.environ["LLM_PROVIDER"] = "deterministic"
+os.environ["YOOKASSA_MCP_TOKEN"] = ""
+os.environ["YOOKASSA_MCP_TRANSPORT"] = "local"
 
 from backend.main import app  # noqa: E402
 from mcp_servers.catalog_mcp import catalog_mcp_server  # noqa: E402
@@ -31,6 +33,7 @@ from mcp_servers.suppliers_pricing_mcp import suppliers_pricing_mcp_server  # no
 from mcp_servers.yookassa_mcp import (  # noqa: E402
     _build_54fz_receipt,
     yookassa_mcp_server,
+    yookassa_remote_fallback_mapper,
     yookassa_remote_mapper,
     yookassa_remote_normalizer,
 )
@@ -609,48 +612,133 @@ class TestVinAiEcosystem(unittest.TestCase):
         from unittest.mock import patch
 
         seen_headers = []
+        seen_calls = []
+        init_count = {"n": 0}
+        sample_uuid = "2f4a8b10-000f-5000-b000-1234567890ab"
 
         def _mock_handler(request: httpx.Request) -> httpx.Response:
             seen_headers.append(dict(request.headers))
             body = json.loads(request.content.decode("utf-8"))
             method = body.get("method")
             if method == "initialize":
+                init_count["n"] += 1
                 return httpx.Response(
                     200,
-                    headers={"Mcp-Session-Id": "sess-yk-123", "Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json"},
                     json={
                         "jsonrpc": "2.0",
                         "id": body["id"],
-                        "result": {"protocolVersion": "2024-11-05", "serverInfo": {"name": "yookassa-mcp-mock"}},
+                        "result": {"protocolVersion": "2025-11-25", "serverInfo": {"name": "YooKassa MCP server"}},
                     },
                 )
             if method == "notifications/initialized":
-                return httpx.Response(202, headers={"Mcp-Session-Id": "sess-yk-123"})
+                return httpx.Response(202)
             if method == "tools/list":
                 return httpx.Response(
                     200,
-                    headers={"Mcp-Session-Id": "sess-yk-123", "Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json"},
                     json={
                         "jsonrpc": "2.0",
                         "id": body["id"],
                         "result": {
                             "tools": [
                                 {"name": "create_payment", "description": "Create payment"},
-                                {"name": "list_payments", "description": "List payments"},
+                                {"name": "get_payment", "description": "Get payment"},
+                                {"name": "get_payments", "description": "Get payments"},
+                                {"name": "create_invoice", "description": "Create invoice"},
+                                {"name": "get_invoice", "description": "Get invoice"},
+                                {"name": "get_refunds", "description": "Get refunds"},
+                                {"name": "get_refund", "description": "Get refund"},
                             ]
                         },
                     },
                 )
             if method == "tools/call":
-                sse_body = (
-                    "event: message\n"
-                    'data: {"jsonrpc":"2.0","id":' + str(body["id"]) + ',"result":{"structuredContent":{"id":"yk_remote_99","status":"pending","confirmation":{"confirmation_url":"https://yoomoney.ru/checkout/payments/v2/contract?orderId=yk_remote_99"}}}}\n\n'
-                )
-                return httpx.Response(
-                    200,
-                    headers={"Mcp-Session-Id": "sess-yk-123", "Content-Type": "text/event-stream"},
-                    text=sse_body,
-                )
+                params = body.get("params") or {}
+                tname = params.get("name")
+                targs = params.get("arguments") or {}
+                seen_calls.append((tname, targs))
+                if tname == "create_payment":
+                    if (targs.get("amount") or {}).get("value") == "100.00":
+                        return httpx.Response(
+                            200,
+                            headers={"Content-Type": "application/json"},
+                            json={
+                                "jsonrpc": "2.0",
+                                "id": body["id"],
+                                "result": {
+                                    "content": [
+                                        {"type": "text", "text": "invalid_request"},
+                                        {"type": "text", "text": "Receipt is missing or illegal"},
+                                        {"type": "text", "text": "receipt"},
+                                    ],
+                                    "isError": True,
+                                },
+                            },
+                        )
+                    sse_body = (
+                        "event: message\n"
+                        'data: {"jsonrpc":"2.0","id":'
+                        + str(body["id"])
+                        + ',"result":{"structuredContent":{"id":"'
+                        + sample_uuid
+                        + '","status":"pending","amount":{"value":"5500.00","currency":"RUB"},"confirmation_url":"https://yoomoney.ru/checkout/payments/v2/contract?orderId='
+                        + sample_uuid
+                        + '"}}}\n\n'
+                    )
+                    return httpx.Response(
+                        200,
+                        headers={"Content-Type": "text/event-stream"},
+                        text=sse_body,
+                    )
+                if tname == "create_invoice":
+                    inv_id = "inv-39chars-1234567890-1234567890-12345"
+                    return httpx.Response(
+                        200,
+                        headers={"Content-Type": "application/json"},
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": body["id"],
+                            "result": {
+                                "structuredContent": {
+                                    "id": inv_id,
+                                    "status": "pending",
+                                    "amount": targs["amount"],
+                                    "url": "https://yoomoney.ru/invoices/" + inv_id,
+                                    "expires_at": targs["expires_at"],
+                                }
+                            },
+                        },
+                    )
+                if tname == "get_payment":
+                    return httpx.Response(
+                        200,
+                        headers={"Content-Type": "application/json"},
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": body["id"],
+                            "result": {
+                                "structuredContent": {
+                                    "id": targs["id"],
+                                    "status": "pending",
+                                    "amount": {"value": "5500.00", "currency": "RUB"},
+                                }
+                            },
+                        },
+                    )
+                if tname == "get_refunds":
+                    return httpx.Response(
+                        200,
+                        headers={"Content-Type": "application/json"},
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": body["id"],
+                            "result": {
+                                "content": [{"type": "text", "text": "forbidden"}],
+                                "isError": True,
+                            },
+                        },
+                    )
             return httpx.Response(404)
 
         mock_transport = httpx.MockTransport(_mock_handler)
@@ -669,19 +757,82 @@ class TestVinAiEcosystem(unittest.TestCase):
             bearer_token="test-mcp-bearer",
             remote_mapper=yookassa_remote_mapper,
             remote_normalizer=yookassa_remote_normalizer,
+            remote_fallback_mapper=yookassa_remote_fallback_mapper,
         )
 
         async def _run() -> None:
             with patch("mcp_servers.protocol.httpx.AsyncClient", _PatchedClient):
+                # 1. create_payment: NO return_url passed
                 res, rec = await bridge.call_tool(
                     "create_yookassa_payment",
-                    {"order_id": "ORD-MOCK-1", "amount_rub": 5500, "idempotence_key": "k1"},
+                    {
+                        "order_id": "ORD-MOCK-1",
+                        "amount_rub": 5500,
+                        "return_url": "http://localhost:3000/orders",
+                        "idempotence_key": "k1",
+                    },
                 )
-            self.assertEqual(rec.transport, "streamable-http")
-            self.assertFalse(rec.fallback_used)
-            self.assertEqual(res["payment_id"], "yk_remote_99")
-            self.assertEqual(res["mode"], "yookassa-official-mcp")
-            self.assertTrue(any(h.get("mcp-session-id") == "sess-yk-123" for h in seen_headers))
+                self.assertEqual(rec.transport, "streamable-http")
+                self.assertFalse(rec.fallback_used)
+                self.assertEqual(res["payment_id"], sample_uuid)
+                self.assertEqual(res["mode"], "yookassa-official-mcp")
+                self.assertNotIn("return_url", seen_calls[0][1])
+
+                # 2. create_invoice: kopek-balanced cart + expires_at UTC Z + top-level url
+                inv_res, inv_rec = await bridge.call_tool(
+                    "create_yookassa_invoice",
+                    {
+                        "order_id": "ORD-INV-1",
+                        "amount_rub": 11950,
+                        "items": [
+                            {"name": "Диск", "qty": 2, "unit_price_rub": 5000},
+                            {"name": "Колодки", "qty": 1, "unit_price_rub": 3000},
+                        ],
+                    },
+                )
+                self.assertEqual(inv_rec.transport, "streamable-http")
+                self.assertTrue(inv_res["invoice_url"].startswith("https://yoomoney.ru/invoices/"))
+                inv_args = seen_calls[1][1]
+                self.assertTrue(inv_args["expires_at"].endswith("Z"))
+                cart_kopeks = sum(
+                    int(round(float(c["price"]["value"]) * 100)) * int(c["quantity"])
+                    for c in inv_args["cart"]
+                )
+                self.assertEqual(cart_kopeks, 1195000)
+
+                # 3. check_payment_status: 36-char UUID calls get_payment({"id": ...}), short local skips cleanly
+                st_res, st_rec = await bridge.call_tool("check_payment_status", {"payment_id": sample_uuid})
+                self.assertEqual(st_rec.transport, "streamable-http")
+                self.assertEqual(seen_calls[2], ("get_payment", {"id": sample_uuid}))
+                self.assertEqual(st_res["mode"], "yookassa-official-mcp")
+
+                loc_res, loc_rec = await bridge.call_tool("check_payment_status", {"payment_id": "yk_seed_8841"})
+                self.assertEqual(loc_rec.transport, "local-mcp-fallback")
+                self.assertTrue(loc_res["paid"])
+
+                # 4. get_refunds returning isError=true falls back without resetting _http_initialized
+                rf_res, rf_rec = await bridge.call_tool("list_yookassa_refunds", {"limit": 10})
+                self.assertEqual(rf_rec.transport, "local-mcp-fallback")
+                self.assertIn("refunds", rf_res)
+                self.assertTrue(bridge._http_initialized)
+
+                # 5. Receipt required on create_payment -> auto-upgrade to create_invoice over streamable-http
+                fb_res, fb_rec = await bridge.call_tool(
+                    "create_yookassa_payment",
+                    {
+                        "order_id": "ORD-FB-1",
+                        "amount_rub": 100,
+                        "payment_method": "sbp",
+                        "idempotence_key": "k-fb-1",
+                        "items": [{"name": "Шайба сливной пробки", "qty": 1, "unit_price_rub": 100}],
+                    },
+                )
+                self.assertEqual(fb_rec.transport, "streamable-http")
+                self.assertFalse(fb_rec.fallback_used)
+                self.assertEqual(fb_res["mode"], "yookassa-official-mcp")
+                self.assertTrue(fb_res["confirmation_url"].startswith("https://yoomoney.ru/"))
+                self.assertEqual(fb_rec.notes, ["Remote tool: create_invoice"])
+                self.assertEqual(init_count["n"], 1)
 
         asyncio.run(_run())
 

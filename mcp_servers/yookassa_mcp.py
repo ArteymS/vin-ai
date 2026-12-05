@@ -27,6 +27,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import sqlite3
 import sys
 import uuid
@@ -71,28 +72,32 @@ def _send_receipt_enabled() -> bool:
     return raw in ("1", "true", "yes", "on")
 
 
-def _build_54fz_receipt(
-    items: List[Dict[str, Any]],
-    customer_contact: str,
-    target_amount_rub: Optional[float] = None,
-    is_b2b: bool = False,
-) -> Dict[str, Any]:
-    # 54-ФЗ defaults: tax_system_code=3 (УСН Доходы минус расходы), vat_code=7 (НДС 5%)
-    default_vat = int(os.getenv("YOOKASSA_VAT_CODE", "7"))
-    tax_system_code = int(os.getenv("YOOKASSA_TAX_SYSTEM_CODE", "3"))
+def _iso_utc_z(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
+
+def _balance_line_items_kopeks(
+    items: List[Dict[str, Any]],
+    target_amount_rub: Optional[float] = None,
+    default_name: str = "Автозапчасть",
+) -> List[Tuple[str, int, int]]:
     normalized_lines: List[Tuple[str, int, int]] = []
     for item in items:
-        qty = max(1, int(item.get("qty") or 1))
-        unit_price = float(item.get("unit_price_rub") or item.get("price_rub") or 0)
+        qty = max(1, int(item.get("qty") or item.get("quantity") or 1))
+        unit_price = float(
+            item.get("unit_price_rub")
+            or item.get("price_rub")
+            or (item.get("price") or {}).get("value")
+            or 0
+        )
         unit_kopeks = max(100, int(round(unit_price * 100)))
-        name = str(item.get("name", "Автозапчасть"))[:128]
+        name = str(item.get("name") or item.get("description") or default_name)[:128]
         normalized_lines.append((name, qty, unit_kopeks))
 
     if target_amount_rub is not None and target_amount_rub > 0:
         target_kopeks = int(round(float(target_amount_rub) * 100))
         if not normalized_lines:
-            normalized_lines = [("Комплект автозапчастей VIN.AI", 1, target_kopeks)]
+            normalized_lines = [(default_name[:128] or "Комплект автозапчастей VIN.AI", 1, target_kopeks)]
         else:
             raw_kopeks = sum(qty * unit_k for _, qty, unit_k in normalized_lines)
             if raw_kopeks < target_kopeks:
@@ -115,9 +120,47 @@ def _build_54fz_receipt(
                         scaled.append((last_name, last_qty - 1, last_unit))
                         scaled.append((last_name, 1, last_unit + diff))
                     else:
-                        # Fallback to single consolidated line if discount exceeds last item
                         scaled = [("Комплект автозапчастей VIN.AI (со скидкой)", 1, target_kopeks)]
                 normalized_lines = scaled
+
+    return normalized_lines
+
+
+def _build_balanced_invoice_cart(
+    items: List[Dict[str, Any]],
+    target_amount_rub: float,
+    fallback_description: str = "Комплект автозапчастей VIN.AI",
+) -> List[Dict[str, Any]]:
+    balanced = _balance_line_items_kopeks(
+        items,
+        target_amount_rub=target_amount_rub,
+        default_name=fallback_description,
+    )
+    return [
+        {
+            "description": name[:128],
+            "price": {"value": "%.2f" % (unit_k / 100.0), "currency": "RUB"},
+            "quantity": qty,
+        }
+        for name, qty, unit_k in balanced
+    ]
+
+
+def _build_54fz_receipt(
+    items: List[Dict[str, Any]],
+    customer_contact: str,
+    target_amount_rub: Optional[float] = None,
+    is_b2b: bool = False,
+) -> Dict[str, Any]:
+    # 54-ФЗ defaults: tax_system_code=3 (УСН Доходы минус расходы), vat_code=7 (НДС 5%)
+    default_vat = int(os.getenv("YOOKASSA_VAT_CODE", "7"))
+    tax_system_code = int(os.getenv("YOOKASSA_TAX_SYSTEM_CODE", "3"))
+
+    normalized_lines = _balance_line_items_kopeks(
+        items,
+        target_amount_rub=target_amount_rub,
+        default_name="Комплект автозапчастей VIN.AI",
+    )
 
     receipt_items: List[Dict[str, Any]] = []
     for name, qty, unit_kopeks in normalized_lines:
@@ -287,7 +330,11 @@ async def handle_create_yookassa_payment(args: Dict[str, Any]) -> Dict[str, Any]
     sbp_qr_payload = None
     b2b_invoice_number = None
     installments_plan = None
-    confirmation_url = "%s?order_id=%s&payment_id=%s" % (return_url, order_id, payment_id)
+    sep = "&" if "?" in return_url else "?"
+    if "order_id=" in return_url:
+        confirmation_url = "%s%spayment_id=%s" % (return_url, sep, payment_id)
+    else:
+        confirmation_url = "%s%sorder_id=%s&payment_id=%s" % (return_url, sep, order_id, payment_id)
 
     if payment_method == "sbp":
         sbp_qr_payload = "https://qr.nspk.ru/AD10006B8E%s?type=02&bank=100000000111&sum=%d&cur=RUB&crc=VINAI" % (
@@ -295,7 +342,7 @@ async def handle_create_yookassa_payment(args: Dict[str, Any]) -> Dict[str, Any]
             int(round(amount_rub * 100)),
         )
     elif payment_method == "b2b_invoice":
-        b2b_invoice_number = "СЧ-ЭДО-%s" % order_id[-6:]
+        b2b_invoice_number = "СЧ-ЭДО-%s" % (order_id[-6:].lstrip("-") or order_id[-4:])
     elif payment_method == "installments":
         installments_plan = _build_installments_plan(amount_rub)
 
@@ -916,93 +963,152 @@ async def handle_list_yookassa_refunds(args: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+_YOOKASSA_PAYMENT_METHODS = {
+    "bank_card",
+    "cash",
+    "alfabank",
+    "yoo_money",
+    "sberbank",
+    "b2b_sberbank",
+    "tinkoff_bank",
+    "sbp",
+    "sber_loan",
+    "electronic_certificate",
+    "sber_bnpl",
+    "alfa_pay",
+}
+
+
+def _build_remote_invoice_payload(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    amt = float(arguments.get("amount_rub") or 0)
+    desc = str(
+        arguments.get("description") or ("VIN.AI %s" % (arguments.get("order_id") or ""))
+    )[:128]
+    expires_hours = max(1, min(720, int(arguments.get("expires_in_hours") or 48)))
+    expires_at = _iso_utc_z(datetime.now(timezone.utc) + timedelta(hours=expires_hours))
+    items = arguments.get("items") or [{"name": desc, "qty": 1, "unit_price_rub": amt}]
+    return {
+        "amount": {"value": "%.2f" % amt, "currency": "RUB"},
+        "cart": _build_balanced_invoice_cart(items, amt, desc),
+        "expires_at": expires_at,
+        "description": desc,
+    }
+
+
 def yookassa_remote_mapper(
     tool_name: str, arguments: Dict[str, Any], remote_tools: List[Dict[str, Any]]
 ) -> Optional[Tuple[str, Dict[str, Any]]]:
     """Map VIN.AI YooKassa MCP tool calls onto official https://mcp.yookassa.ru tools."""
     names = [str(t.get("name") or "") for t in remote_tools]
 
-    def _pick(*candidates: str) -> Optional[str]:
+    def _pick_exact(*candidates: str) -> Optional[str]:
         for c in candidates:
             if c in names:
                 return c
-        for c in candidates:
-            for n in names:
-                if c in n:
-                    return n
         return None
 
     if tool_name == "create_yookassa_payment":
-        if arguments.get("two_stage"):
-            return None  # Official MCP supports 1-stage Smart Payment; 2-stage uses REST API v3 / sandbox
-        target = _pick("create_payment", "create-payment", "payment_create")
-        if not target:
-            return None
+        if arguments.get("two_stage") or arguments.get("payment_method_id"):
+            return None  # Official MCP creates 1-stage Smart Payments; 2-stage hold & autopay use REST API v3 / sandbox
         amt = float(arguments.get("amount_rub") or 0)
-        payload: Dict[str, Any] = {
-            "amount": {"value": "%.2f" % amt, "currency": "RUB"},
-            "description": str(arguments.get("description") or ("VIN.AI %s" % (arguments.get("order_id") or "")))[:128],
-        }
-        if arguments.get("return_url"):
-            payload["return_url"] = arguments["return_url"]
-        return target, payload
+        desc = str(arguments.get("description") or ("VIN.AI %s" % (arguments.get("order_id") or "")))[:128]
+        pm = str(arguments.get("payment_method") or "sbp").lower()
 
-    if tool_name == "create_yookassa_invoice":
-        target = _pick("create_invoice", "create-invoice", "invoice")
+        if pm == "b2b_invoice":
+            target_inv = _pick_exact("create_invoice", "create-invoice")
+            if not target_inv:
+                return None
+            return target_inv, _build_remote_invoice_payload(arguments)
+
+        target = _pick_exact("create_payment", "create-payment", "payment_create")
         if not target:
             return None
-        amt = float(arguments.get("amount_rub") or 0)
-        items = arguments.get("items") or [{"name": arguments.get("description") or "Автозапчасти", "qty": 1, "unit_price_rub": amt}]
-        cart = [
-            {
-                "description": str(it.get("name", "Автозапчасть"))[:128],
-                "price": {"value": "%.2f" % max(1.0, float(it.get("unit_price_rub") or amt)), "currency": "RUB"},
-                "quantity": float(max(1, int(it.get("qty") or 1))),
-            }
-            for it in items
-        ]
         return target, {
             "amount": {"value": "%.2f" % amt, "currency": "RUB"},
-            "description": str(arguments.get("description") or "Счёт VIN.AI")[:128],
-            "cart": cart,
+            "description": desc,
         }
 
-    if tool_name == "check_payment_status":
-        target = _pick("get_payment", "check_payment", "payment_info")
+    if tool_name == "create_yookassa_invoice":
+        target = _pick_exact("create_invoice", "create-invoice")
         if not target:
             return None
-        return target, {"payment_id": arguments.get("payment_id", "")}
+        return target, _build_remote_invoice_payload(arguments)
+
+    if tool_name == "check_payment_status":
+        pid = str(arguments.get("payment_id") or "").strip()
+        if len(pid) == 39:
+            target = _pick_exact("get_invoice")
+            if target:
+                return target, {"id": pid}
+        if len(pid) == 36:
+            target = _pick_exact("get_payment", "check_payment", "payment_info")
+            if target:
+                return target, {"id": pid}
+        return None  # Local seed / sandbox IDs stay in local store
 
     if tool_name == "list_yookassa_payments":
-        target = _pick("list_payments", "get_payments_list", "get_payments", "payments_list")
+        target = _pick_exact("get_payments", "list_payments", "get_payments_list", "payments_list")
         if not target:
             return None
-        p: Dict[str, Any] = {"limit": int(arguments.get("limit") or 20)}
-        if arguments.get("status"):
-            p["status"] = arguments["status"]
+        p: Dict[str, Any] = {"limit": max(1, min(100, int(arguments.get("limit") or 20)))}
+        st = str(arguments.get("status") or "").strip().lower()
+        if st in ("pending", "waiting_for_capture", "succeeded", "canceled"):
+            p["status"] = st
+        pm = str(arguments.get("payment_method") or "").strip().lower()
+        if pm == "installments":
+            pm = "sber_bnpl"
+        if pm in _YOOKASSA_PAYMENT_METHODS:
+            p["payment_method"] = pm
+        days = int(arguments.get("days") or 0)
+        if days > 0:
+            p["created_at_gte"] = _iso_utc_z(datetime.now(timezone.utc) - timedelta(days=days))
         return target, p
 
     if tool_name == "create_refund":
-        target = _pick("create_refund", "refund_create")
+        target = _pick_exact("create_refund", "refund_create")
         if not target:
             return None
         p = {"payment_id": arguments.get("payment_id", "")}
         if float(arguments.get("amount_rub") or 0) > 0:
-            p["amount"] = {"value": "%.2f" % float(arguments["amount_rub"]), "currency": "RUB"}
+            p["amount"] = {"value": "%.2f" % float(arguments.get("amount_rub")), "currency": "RUB"}
         if arguments.get("reason"):
-            p["description"] = str(arguments["reason"])[:128]
+            p["description"] = str(arguments.get("reason"))[:128]
         return target, p
 
     if tool_name == "list_yookassa_refunds":
-        target = _pick("list_refunds", "get_refunds_list", "get_refunds", "refunds")
+        target = _pick_exact("get_refunds", "list_refunds", "get_refunds_list")
         if not target:
             return None
-        p = {"limit": int(arguments.get("limit") or 20)}
-        if arguments.get("payment_id"):
-            p["payment_id"] = arguments["payment_id"]
+        p = {"limit": max(1, min(100, int(arguments.get("limit") or 20)))}
+        pid = str(arguments.get("payment_id") or "").strip()
+        if len(pid) == 36:
+            p["payment_id"] = pid
+        st = str(arguments.get("status") or "").strip().lower()
+        if st in ("pending", "succeeded", "canceled"):
+            p["status"] = st
+        days = int(arguments.get("days") or 0)
+        if days > 0:
+            p["created_at_gte"] = _iso_utc_z(datetime.now(timezone.utc) - timedelta(days=days))
         return target, p
 
     return None
+
+
+def yookassa_remote_fallback_mapper(
+    tool_name: str,
+    arguments: Dict[str, Any],
+    remote_tools: List[Dict[str, Any]],
+    error_msg: str,
+) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """Retry 1-stage payments as `create_invoice` when a YooKassa store enforces 54-FZ online receipts."""
+    if tool_name != "create_yookassa_payment":
+        return None
+    if "receipt" not in (error_msg or "").lower():
+        return None
+    names = {str(t.get("name") or "") for t in remote_tools}
+    if "create_invoice" not in names:
+        return None
+    return "create_invoice", _build_remote_invoice_payload(arguments)
 
 
 def yookassa_remote_normalizer(
@@ -1010,61 +1116,123 @@ def yookassa_remote_normalizer(
 ) -> Dict[str, Any]:
     """Normalize official https://mcp.yookassa.ru tool response into VIN.AI schema."""
     if tool_name == "create_yookassa_payment":
-        pid = raw_result.get("id") or raw_result.get("payment_id") or ("yk_%s" % uuid.uuid4().hex[:14])
-        conf = raw_result.get("confirmation") or {}
-        conf_url = raw_result.get("confirmation_url") or conf.get("confirmation_url")
-        return {
+        pid = str(raw_result.get("id") or raw_result.get("payment_id") or ("yk_%s" % uuid.uuid4().hex[:14]))
+        conf = raw_result.get("confirmation") if isinstance(raw_result.get("confirmation"), dict) else {}
+        conf_url = raw_result.get("confirmation_url") or raw_result.get("url") or conf.get("confirmation_url")
+        amt_val = float(arguments.get("amount_rub") or (raw_result.get("amount") or {}).get("value") or 0)
+        pm = str(arguments.get("payment_method") or raw_result.get("payment_method") or "sbp")
+        status = str(raw_result.get("status") or "pending")
+        paid = bool(raw_result.get("paid", status == "succeeded"))
+        order_id = str(arguments.get("order_id") or pid)
+        idem_key = str(arguments.get("idempotence_key") or uuid.uuid4().hex)
+        record: Dict[str, Any] = {
             "payment_id": pid,
-            "order_id": arguments.get("order_id") or pid,
-            "idempotence_key": arguments.get("idempotence_key") or uuid.uuid4().hex,
-            "status": raw_result.get("status") or "pending",
-            "paid": bool(raw_result.get("paid", False)),
+            "order_id": order_id,
+            "idempotence_key": idem_key,
+            "status": status,
+            "paid": paid,
             "two_stage": False,
-            "captured": bool(raw_result.get("paid", False)),
-            "amount": raw_result.get("amount") or {"value": "%.2f" % float(arguments.get("amount_rub") or 0), "currency": "RUB"},
-            "payment_method": arguments.get("payment_method") or "sbp",
+            "captured": paid,
+            "amount": raw_result.get("amount") or {"value": "%.2f" % amt_val, "currency": "RUB"},
+            "payment_method": pm,
             "confirmation_url": conf_url,
             "sbp_qr_data": conf.get("confirmation_data") or conf_url,
+            "b2b_invoice_number": ("СЧ-ЭДО-%s" % (order_id[-6:].lstrip("-") or order_id[-4:])) if pm == "b2b_invoice" else None,
+            "invoice_id": pid if (pm == "b2b_invoice" or len(pid) == 39) else None,
+            "expires_at": raw_result.get("expires_at"),
+            "installments_plan": _build_installments_plan(amt_val) if pm == "installments" else None,
             "receipt_54fz": _build_54fz_receipt(
                 arguments.get("items") or [],
                 str(arguments.get("customer_contact") or "client@vin.ai"),
-                target_amount_rub=float(arguments.get("amount_rub") or 0),
+                target_amount_rub=amt_val,
             ),
+            "receipt_registration": "succeeded" if paid else "pending",
             "mode": "yookassa-official-mcp",
             "raw_mcp_response": raw_result,
             "created_at": raw_result.get("created_at") or _now_iso(),
         }
+        _PAYMENT_STORE[pid] = record
+        _IDEMPOTENCE_INDEX[idem_key] = pid
+        return record
 
     if tool_name == "create_yookassa_invoice":
-        inv_id = raw_result.get("id") or raw_result.get("invoice_id") or ("inv_%s" % uuid.uuid4().hex[:14])
-        inv_url = raw_result.get("invoice_url") or raw_result.get("confirmation_url") or (raw_result.get("delivery_method") or {}).get("url")
-        return {
+        inv_id = str(raw_result.get("id") or raw_result.get("invoice_id") or ("inv_%s" % uuid.uuid4().hex[:14]))
+        inv_url = (
+            raw_result.get("url")
+            or raw_result.get("invoice_url")
+            or raw_result.get("confirmation_url")
+            or (raw_result.get("delivery_method") or {}).get("url")
+        )
+        pay_details = raw_result.get("payment_details") if isinstance(raw_result.get("payment_details"), dict) else {}
+        pid = str(pay_details.get("id") or inv_id)
+        order_id = str(arguments.get("order_id") or inv_id)
+        rec = {
             "invoice_id": inv_id,
-            "payment_id": inv_id,
-            "order_id": arguments.get("order_id") or inv_id,
-            "status": raw_result.get("status") or "pending",
+            "payment_id": pid,
+            "order_id": order_id,
+            "status": str(raw_result.get("status") or "pending"),
             "amount": raw_result.get("amount") or {"value": "%.2f" % float(arguments.get("amount_rub") or 0), "currency": "RUB"},
             "invoice_url": inv_url,
             "confirmation_url": inv_url,
+            "b2b_invoice_number": "СЧ-ЭДО-%s" % (order_id[-6:].lstrip("-") or order_id[-4:]),
             "expires_at": raw_result.get("expires_at") or _now_iso(),
+            "description": raw_result.get("description") or arguments.get("description") or "",
             "mode": "yookassa-official-mcp",
             "raw_mcp_response": raw_result,
+            "created_at": raw_result.get("created_at") or _now_iso(),
         }
+        _INVOICE_STORE[inv_id] = rec
+        return rec
+
+    if tool_name == "check_payment_status":
+        pid = str(raw_result.get("id") or raw_result.get("payment_id") or arguments.get("payment_id") or "")
+        status = str(raw_result.get("status") or "pending")
+        pm_raw = raw_result.get("payment_method")
+        pm = pm_raw.get("type") if isinstance(pm_raw, dict) else (pm_raw or "smart_payment")
+        conf = raw_result.get("confirmation") if isinstance(raw_result.get("confirmation"), dict) else {}
+        conf_url = raw_result.get("confirmation_url") or raw_result.get("url") or conf.get("confirmation_url")
+        rec = {
+            "payment_id": pid,
+            "status": status,
+            "paid": status == "succeeded",
+            "amount": raw_result.get("amount"),
+            "payment_method": pm,
+            "confirmation_url": conf_url,
+            "description": raw_result.get("description") or "",
+            "receipt_registration": "succeeded" if status == "succeeded" else "pending",
+            "mode": "yookassa-official-mcp",
+            "checked_at": _now_iso(),
+            "raw_mcp_response": raw_result,
+        }
+        if pid:
+            _PAYMENT_STORE[pid] = {**_PAYMENT_STORE.get(pid, {}), **rec}
+        return rec
 
     if tool_name == "list_yookassa_payments":
         raw_items = raw_result.get("items") or raw_result.get("payments") or []
         norm_items = []
         for p in raw_items:
             val = float((p.get("amount") or {}).get("value") or p.get("amount_rub") or 0)
-            pm = (p.get("payment_method") or {}).get("type") if isinstance(p.get("payment_method"), dict) else (p.get("payment_method") or "unknown")
+            pm_raw = p.get("payment_method")
+            pm = (
+                pm_raw.get("type")
+                if isinstance(pm_raw, dict)
+                else (pm_raw or "smart_payment")
+            )
+            desc = str(p.get("description") or "")
+            meta_ord = (p.get("metadata") or {}).get("order_id") if isinstance(p.get("metadata"), dict) else None
+            m_ord = re.search(r"ORD-[A-Z0-9-]+", desc)
+            pid = str(p.get("id") or p.get("payment_id") or "")
+            conf = p.get("confirmation") if isinstance(p.get("confirmation"), dict) else {}
             norm_items.append(
                 {
-                    "payment_id": p.get("id") or p.get("payment_id"),
-                    "order_id": (p.get("metadata") or {}).get("order_id") or p.get("order_id") or p.get("id"),
-                    "status": p.get("status", "pending"),
-                    "payment_method": pm,
+                    "payment_id": pid,
+                    "order_id": meta_ord or p.get("order_id") or (m_ord.group(0) if m_ord else pid[:12]),
+                    "status": str(p.get("status") or "pending"),
+                    "payment_method": str(pm or "smart_payment"),
                     "amount_rub": int(round(val)),
-                    "description": p.get("description") or "",
+                    "description": desc,
+                    "confirmation_url": p.get("confirmation_url") or conf.get("confirmation_url"),
                     "created_at": p.get("created_at") or _now_iso(),
                 }
             )

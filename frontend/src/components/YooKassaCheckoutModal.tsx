@@ -13,6 +13,7 @@ import {
   Lock,
   MapPin,
   QrCode,
+  RefreshCw,
   Repeat,
   ShieldCheck,
   Truck,
@@ -64,6 +65,7 @@ interface PaymentResultState {
   } | null;
   reservationNote?: string | null;
   mode?: string;
+  transport?: string;
   receiptItemsCount: number;
 }
 
@@ -78,7 +80,7 @@ export function YooKassaCheckoutModal({
   const [method, setMethod] = useState<PaymentMethodType>(
     profileType === "b2b" ? "b2b_invoice" : "sbp"
   );
-  const [twoStage, setTwoStage] = useState<boolean>(true);
+  const [twoStage, setTwoStage] = useState<boolean>(false);
   const [saveForAutopay, setSaveForAutopay] = useState<boolean>(false);
   const [autopayDays, setAutopayDays] = useState<number>(90);
   const [contact, setContact] = useState(
@@ -207,6 +209,7 @@ export function YooKassaCheckoutModal({
         savedPaymentMethodId: data.payment.saved_payment_method_id,
         installmentsPlan: data.payment.installments_plan,
         mode: data.payment.mode,
+        transport: data.mcp_call?.transport,
         receiptItemsCount: data.payment.receipt_54fz?.items?.length || cart.items.length,
       });
     } catch (err) {
@@ -236,6 +239,29 @@ export function YooKassaCheckoutModal({
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка двухстадийного списания");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleCheckLiveMcpStatus() {
+    if (!paymentState) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/payments/${encodeURIComponent(paymentState.paymentId)}/status`
+      );
+      if (!res.ok) throw new Error(`Ошибка проверки статуса (${res.status})`);
+      const data = await res.json();
+      setPaymentState({
+        ...paymentState,
+        status: data.status || paymentState.status,
+        confirmationUrl: data.confirmation_url || paymentState.confirmationUrl,
+        mode: data.mode || paymentState.mode,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка опроса ЮKassa MCP");
     } finally {
       setActionBusy(false);
     }
@@ -542,9 +568,20 @@ export function YooKassaCheckoutModal({
           <div className="space-y-4">
             <div className="rounded-xl border border-subtle bg-[#162442] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-vin-muted">
-                  Заказ {paymentState.orderId} · {paymentState.paymentId}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-medium text-vin-muted">
+                    Заказ {paymentState.orderId} · {paymentState.paymentId}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      paymentState.mode === "yookassa-official-mcp" || paymentState.transport === "streamable-http"
+                        ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border border-sky-400/30 bg-sky-500/15 text-sky-300"
+                    }`}
+                  >
+                    {paymentState.transport || (paymentState.mode === "yookassa-official-mcp" ? "streamable-http" : "local-mcp")} · {paymentState.mode || "yookassa-mcp"}
+                  </span>
+                </div>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     paymentState.status === "succeeded"
@@ -686,15 +723,28 @@ export function YooKassaCheckoutModal({
               ) : null}
 
               {paymentState.status === "pending" ? (
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={handleSimulateWebhook}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-vin-success px-4 py-2.5 text-sm font-semibold text-slate-950"
-                >
-                  {actionBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                  <span>Подтвердить оплату (Webhook ЮKassa)</span>
-                </button>
+                <div className="flex flex-col gap-2">
+                  {paymentState.mode === "yookassa-official-mcp" ? (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={handleCheckLiveMcpStatus}
+                      className="flex items-center justify-center gap-2 rounded-xl border border-sky-400/45 bg-sky-500/15 px-4 py-2.5 text-sm font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-60"
+                    >
+                      {actionBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                      <span>Проверить статус в ЮKassa MCP</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={handleSimulateWebhook}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-vin-success px-4 py-2.5 text-sm font-semibold text-slate-950"
+                  >
+                    {actionBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                    <span>Подтвердить оплату (Webhook ЮKassa)</span>
+                  </button>
+                </div>
               ) : null}
 
               <Link

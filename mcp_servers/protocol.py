@@ -183,6 +183,14 @@ RemoteNormalizer = Callable[
     [str, Dict[str, Any], Dict[str, Any]],
     Dict[str, Any],
 ]
+RemoteFallbackMapper = Callable[
+    [str, Dict[str, Any], List[Dict[str, Any]], str],
+    Optional[Tuple[str, Dict[str, Any]]],
+]
+
+
+class RemoteMCPToolError(RuntimeError):
+    """Application-level MCP tool error or local-only skip that preserves the HTTP session."""
 
 
 class MCPClientBridge:
@@ -199,6 +207,7 @@ class MCPClientBridge:
         timeout_seconds: float = 8.0,
         remote_mapper: Optional[RemoteMapper] = None,
         remote_normalizer: Optional[RemoteNormalizer] = None,
+        remote_fallback_mapper: Optional[RemoteFallbackMapper] = None,
     ) -> None:
         self.server_name = server_name
         self.local_server = local_server
@@ -209,7 +218,9 @@ class MCPClientBridge:
         self.timeout_seconds = timeout_seconds
         self.remote_mapper = remote_mapper
         self.remote_normalizer = remote_normalizer
+        self.remote_fallback_mapper = remote_fallback_mapper
         self._http_session_id: Optional[str] = None
+        self._http_initialized: bool = False
         self._remote_tools: Optional[List[Dict[str, Any]]] = None
 
     def update_connection(
@@ -223,6 +234,7 @@ class MCPClientBridge:
         if transport_mode:
             self.transport_mode = transport_mode.strip().lower()
         self._http_session_id = None
+        self._http_initialized = False
         self._remote_tools = None
 
     def _build_http_headers(self, token_override: Optional[str] = None, session_id: Optional[str] = None) -> Dict[str, str]:
@@ -260,7 +272,7 @@ class MCPClientBridge:
         return parsed, new_sid
 
     async def _ensure_http_session(self, client: httpx.AsyncClient) -> None:
-        if self._http_session_id and self._remote_tools is not None:
+        if self._http_initialized and self._remote_tools is not None:
             return
         init_payload = {
             "jsonrpc": "2.0",
@@ -292,6 +304,7 @@ class MCPClientBridge:
             self._http_session_id = sid2
         tools = ((list_resp or {}).get("result") or {}).get("tools") or []
         self._remote_tools = tools
+        self._http_initialized = True
 
     async def discover_remote_tools(
         self, override_url: str = "", override_token: str = ""
@@ -341,6 +354,11 @@ class MCPClientBridge:
                     session_id=sid or "",
                 )
             tools = ((list_resp or {}).get("result") or {}).get("tools") or []
+            if target_url == self.external_url and target_token == self.bearer_token:
+                self._remote_tools = tools
+                self._http_initialized = True
+                if sid:
+                    self._http_session_id = sid
             elapsed = max(1, int((time.perf_counter() - started) * 1000))
             return {
                 "connected": True,
@@ -387,8 +405,11 @@ class MCPClientBridge:
                     fallback_used=False,
                     notes=call_notes,
                 )
+            except RemoteMCPToolError as exc:
+                notes.append("Remote MCP skipped/tool error (%s), falling back" % exc)
             except Exception as exc:
                 self._http_session_id = None
+                self._http_initialized = False
                 notes.append("HTTP/SSE MCP unavailable (%s), falling back" % exc)
 
         # 2. Try external stdio subprocess if configured
@@ -456,7 +477,7 @@ class MCPClientBridge:
             if self.remote_mapper is not None:
                 mapped = self.remote_mapper(tool_name, arguments, self._remote_tools or [])
                 if mapped is None:
-                    raise RuntimeError("Tool '%s' is handled by local/API v3 layer" % tool_name)
+                    raise RemoteMCPToolError("Tool '%s' is handled by local/API v3 layer" % tool_name)
                 target_tool, target_args = mapped
 
             req_id = int(time.time() * 1000) % 100000
@@ -466,12 +487,36 @@ class MCPClientBridge:
                 "method": "tools/call",
                 "params": {"name": target_tool, "arguments": target_args},
             }
-            parsed, sid = await self._post_http_rpc(client, self.external_url, payload)
-            if sid:
-                self._http_session_id = sid
-            if parsed is None:
-                raise RuntimeError("Empty response from remote MCP server")
-        structured = self._extract_structured(parsed)
+            try:
+                parsed, sid = await self._post_http_rpc(client, self.external_url, payload)
+                if sid:
+                    self._http_session_id = sid
+                if parsed is None:
+                    raise RuntimeError("Empty response from remote MCP server")
+                structured = self._extract_structured(parsed)
+            except RemoteMCPToolError as exc:
+                retry = (
+                    self.remote_fallback_mapper(
+                        tool_name, arguments, self._remote_tools or [], str(exc)
+                    )
+                    if self.remote_fallback_mapper is not None
+                    else None
+                )
+                if retry is None:
+                    raise
+                target_tool, target_args = retry
+                retry_payload = {
+                    "jsonrpc": "2.0",
+                    "id": (req_id + 1) % 100000,
+                    "method": "tools/call",
+                    "params": {"name": target_tool, "arguments": target_args},
+                }
+                parsed2, sid2 = await self._post_http_rpc(client, self.external_url, retry_payload)
+                if sid2:
+                    self._http_session_id = sid2
+                if parsed2 is None:
+                    raise RuntimeError("Empty response from remote MCP server")
+                structured = self._extract_structured(parsed2)
         if self.remote_normalizer is not None:
             structured = self.remote_normalizer(tool_name, arguments, structured)
         return structured, target_tool
@@ -558,12 +603,17 @@ class MCPClientBridge:
     @staticmethod
     def _extract_structured(rpc_resp: Dict[str, Any]) -> Dict[str, Any]:
         if "error" in rpc_resp and rpc_resp["error"]:
-            raise RuntimeError(rpc_resp["error"].get("message", "Remote MCP error"))
+            raise RemoteMCPToolError(rpc_resp["error"].get("message", "Remote MCP error"))
         result_obj = rpc_resp.get("result") or {}
         if result_obj.get("isError"):
             content = result_obj.get("content") or []
-            msg = content[0].get("text", "Remote MCP tool error") if content else "Remote MCP tool error"
-            raise RuntimeError(msg)
+            parts = [
+                str(c.get("text") or "").strip()
+                for c in content
+                if isinstance(c, dict) and str(c.get("text") or "").strip()
+            ]
+            msg = " — ".join(parts) if parts else "Remote MCP tool error"
+            raise RemoteMCPToolError(msg)
         if result_obj.get("structuredContent") is not None:
             return result_obj["structuredContent"]
         content = result_obj.get("content") or []

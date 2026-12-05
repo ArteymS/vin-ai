@@ -27,6 +27,8 @@ _SMOKE_DB_DIR = tempfile.mkdtemp(prefix="vinai_smoke_db_")
 os.environ["VINAI_SQLITE_PATH"] = str(Path(_SMOKE_DB_DIR) / "smoke_vinai.db")
 os.environ["DATABASE_URL"] = ""
 os.environ["LLM_PROVIDER"] = "deterministic"
+os.environ["YOOKASSA_MCP_TOKEN"] = ""
+os.environ["YOOKASSA_MCP_TRANSPORT"] = "local"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from backend.main import app  # noqa: E402
