@@ -40,13 +40,43 @@
       height: 900px;
       object-fit: cover;
     }
-    .hero-logo {
+    .hero-brand-bar {
       position: absolute;
       left: 65px;
-      top: 56px;
+      top: 48px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      z-index: 2;
+    }
+    .hero-logo {
       width: 116px;
       height: 29px;
       object-fit: contain;
+    }
+    .hero-cross {
+      font-size: 22px;
+      font-weight: 600;
+      color: #64748B;
+      line-height: 1;
+    }
+    .vin-badge-hero {
+      width: 52px;
+      height: 52px;
+      border-radius: 13px;
+      border: 1px solid rgba(59, 130, 246, 0.55);
+      object-fit: cover;
+      box-shadow: 0 4px 18px rgba(59, 130, 246, 0.25);
+    }
+    .vin-badge-inner {
+      position: absolute;
+      right: 52px;
+      top: 48px;
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      object-fit: cover;
     }
     .hero-badge {
       position: absolute;
@@ -59,8 +89,8 @@
     .hero-title-box {
       position: absolute;
       left: 65px;
-      top: 295px;
-      width: 930px;
+      top: 270px;
+      width: 900px;
     }
     .hero-title {
       font-size: 92px;
@@ -71,35 +101,35 @@
       margin: 0 0 18px 0;
     }
     .hero-sub {
-      font-size: 36px;
+      font-size: 33px;
       font-weight: 500;
       color: #FFFFFF;
-      line-height: 1.28;
+      line-height: 1.3;
       margin: 0;
-      max-width: 820px;
+      max-width: 810px;
     }
     .hero-team {
       position: absolute;
       left: 52px;
       top: 771px;
-      font-size: 26px;
+      font-size: 22px;
       font-weight: 500;
       color: #3A82F6;
       letter-spacing: -0.01em;
     }
     .slide-pad {
-      padding: 56px 52px 44px 52px;
+      padding: 52px 52px 44px 52px;
       height: 100%;
       display: flex;
       flex-direction: column;
     }
     .slide-title {
-      font-size: 42px;
+      font-size: 38px;
       font-weight: 700;
       color: #FFFFFF;
       line-height: 1.18;
       letter-spacing: -0.02em;
-      margin: 0 0 42px 0;
+      margin: 0 80px 36px 0;
     }
     .section-wrap {
       margin: auto 0;
@@ -113,17 +143,25 @@
       line-height: 1;
     }
     .section-title {
-      font-size: 48px;
+      font-size: 44px;
       font-weight: 800;
       color: #FFFFFF;
       line-height: 1.2;
       max-width: 1360px;
+      margin: 0 0 26px 0;
+    }
+    .section-sub {
+      font-size: 24px;
+      font-weight: 500;
+      color: #60A5FA;
+      line-height: 1.4;
+      max-width: 1280px;
       margin: 0;
     }
     .panel {
       background: #131E2B;
       border-radius: 22px;
-      padding: 48px 54px;
+      padding: 42px 52px;
       flex: 1;
       display: flex;
       flex-direction: column;
@@ -135,12 +173,12 @@
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 32px;
+      gap: 28px;
     }
     .bullet-list li {
       position: relative;
       padding-left: 34px;
-      font-size: 27px;
+      font-size: 24px;
       line-height: 1.42;
       color: #E2E8F0;
     }
@@ -148,7 +186,7 @@
       content: "";
       position: absolute;
       left: 0;
-      top: 13px;
+      top: 12px;
       width: 12px;
       height: 12px;
       border-radius: 50%;
@@ -158,43 +196,70 @@
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 36px;
+      gap: 34px;
       flex: 1;
     }
     .grid-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 28px;
+      gap: 26px;
       flex: 1;
     }
     .card {
       background: #131E2B;
       border-radius: 22px;
-      padding: 44px 44px;
+      padding: 40px 42px;
       display: flex;
       flex-direction: column;
     }
     .card-num {
-      font-size: 42px;
+      font-size: 40px;
       font-weight: 800;
       color: #3B82F6;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
       line-height: 1;
     }
     .card-h {
-      font-size: 30px;
+      font-size: 28px;
       font-weight: 700;
       color: #FFFFFF;
-      margin: 0 0 22px 0;
-      line-height: 1.22;
+      margin: 0 0 20px 0;
+      line-height: 1.24;
     }
     .card-p {
-      font-size: 22px;
-      line-height: 1.48;
+      font-size: 21px;
+      line-height: 1.46;
       color: #A8B5C7;
-      margin: 0 0 18px 0;
+      margin: 0 0 16px 0;
     }
     .card-p:last-child { margin-bottom: 0; }
+    .card-p b { color: #E2E8F0; }
+    .card-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .card-list li {
+      position: relative;
+      padding-left: 24px;
+      font-size: 20.5px;
+      line-height: 1.42;
+      color: #A8B5C7;
+    }
+    .card-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 11px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #3B82F6;
+    }
+    .card-list b { color: #FFFFFF; }
     .img-frame {
       background: #131E2B;
       border: 2px solid rgba(59, 130, 246, 0.35);
@@ -214,30 +279,30 @@
     .metric-card {
       background: #131E2B;
       border-radius: 22px;
-      padding: 58px 42px;
+      padding: 52px 40px;
       display: flex;
       flex-direction: column;
       justify-content: center;
     }
     .metric-num {
-      font-size: 86px;
+      font-size: 82px;
       font-weight: 800;
       color: #3B82F6;
       line-height: 1.05;
-      margin-bottom: 28px;
+      margin-bottom: 24px;
       white-space: nowrap;
       letter-spacing: -0.025em;
     }
     .metric-cap {
-      font-size: 24px;
-      line-height: 1.42;
+      font-size: 22px;
+      line-height: 1.44;
       color: #A8B5C7;
       margin: 0;
     }
     .slide-num {
       position: absolute;
       right: 52px;
-      bottom: 28px;
+      bottom: 26px;
       font-size: 15px;
       color: #A8B5C7;
       font-weight: 500;
@@ -247,11 +312,11 @@
       font-weight: 800;
       line-height: 1.04;
       color: #FFFFFF;
-      margin: 0 0 34px 0;
+      margin: 0 0 32px 0;
       letter-spacing: -0.025em;
     }
     .thanks-links {
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 600;
       color: #60A5FA;
       letter-spacing: 0.01em;
@@ -263,141 +328,253 @@
   <!-- SLIDE 1: HERO -->
   <section class="slide">
     <img class="hero-bg" src="file:///tmp/yk_tpl_assets/image1.png" alt="" />
-    <img class="hero-logo" src="file:///tmp/yk_tpl_assets/image2.png" alt="ЮKassa" />
+    <div class="hero-brand-bar">
+      <img class="hero-logo" src="file:///tmp/yk_tpl_assets/image2.png" alt="ЮKassa" />
+      <span class="hero-cross">×</span>
+      <img class="vin-badge-hero" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
+    </div>
     <img class="hero-badge" src="file:///tmp/yk_tpl_assets/image3.png" alt="ЮKassa MCP" />
     <div class="hero-title-box">
       <h1 class="hero-title">VIN.AI</h1>
-      <p class="hero-sub">ИИ-интернет-магазин автозапчастей для водителей и СТО с MCP ЮKassa</p>
+      <p class="hero-sub">ИИ-интернет-магазин и платформа снабжения автозапчастей для водителей и СТО с живым контуром MCP ЮKassa</p>
     </div>
-    <div class="hero-team">[ VIN.AI · Трек 1: ИИ внутри бизнеса · ИП Шатрова В.И. ]</div>
+    <div class="hero-team">[ Команда VIN.AI · Трек 1: ИИ внутри бизнеса · Легковые · Грузовые · LCV · Мото ]</div>
   </section>
 
   <!-- SLIDE 2: SECTION 01 -->
   <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
     <div class="slide-pad">
       <div class="section-wrap">
         <div class="section-num">01</div>
-        <h2 class="section-title">Интернет-магазин запчастей одновременно для водителей и СТО — без ручного отдела подбора</h2>
+        <h2 class="section-title">ИИ-интернет-магазин нового поколения: от фото СТС и симптома — до опроса всех оптовиков и оплаты через MCP ЮKassa</h2>
+        <p class="section-sub">Весь транспорт (легковые, тягачи SITRAK / КАМАЗ / SAF, коммерция LCV, мото) · 4 готовые корзины · 9 служб доставки РФ · vinai.space и бот MAX</p>
       </div>
     </div>
   </section>
 
   <!-- SLIDE 3: PROBLEM (4 BULLETS) -->
   <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
     <div class="slide-pad">
-      <h2 class="slide-title">Почему магазины запчастей и СТО теряют время и маржу</h2>
+      <h2 class="slide-title">Почему обычные магазины запчастей и СТО теряют время, клиентов и маржу</h2>
       <div class="panel">
         <ul class="bullet-list">
-          <li><b>25–40 минут на ручной подбор:</b> менеджер открывает десятки сайтов оптовиков, пока подъёмник СТО простаивает.</li>
-          <li><b>Зависшие деньги при отказе склада:</b> поставщик снимает деталь, а возврат на карту клиента идёт 3–5 дней.</li>
-          <li><b>Скрытые убытки на НДС 5% и доставке:</b> на УСН «Доходы − Расходы» ручная наценка «на глаз» уводит заказы в минус.</li>
-          <li><b>До 20% неоплаченных счетов:</b> клиенты забывают про ссылку без напоминания или рассрочки, а сверка идёт вручную.</li>
+          <li><b>25–40 минут ручной рутины у поставщиков:</b> менеджер открывает десятки порталов (Rossko, Berg, Armtek, Шате-М, ТракПартс), пока подъёмник СТО простаивает (потеря 2 500–4 000 ₽/час выработки поста).</li>
+          <li><b>Деньги «зависают» при отказе склада:</b> клиент оплатил деталь, а через 3 часа поставщик снял позицию — возврат на карту занимает 3–5 дней, и покупатель уходит к конкуренту.</li>
+          <li><b>Скрытые убытки от НДС 5% и логистики:</b> на УСН «Доходы − Расходы» + НДС 5% ручная наценка «на глаз» с учётом тарифов ТК и эквайринга (0.7% СБП vs 2.8% карта) уводит 8–12% заказов в минус.</li>
+          <li><b>До 20% брошенных счетов и ручная сверка:</b> клиенты забывают оплатить ссылку без вовремя отправленного напоминания или рассрочки 0%, а статусы в ЮKassa, возвраты и выгрузку в 1С делают руками.</li>
         </ul>
       </div>
     </div>
     <div class="slide-num">3</div>
   </section>
 
-  <!-- SLIDE 4: TWO COLUMNS (MODELS) -->
+  <!-- SLIDE 4: 3 MONETIZATION MODELS -->
   <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
     <div class="slide-pad">
-      <h2 class="slide-title">Один магазин закрывает 3 модели: B2C, B2B и B2B2C</h2>
-      <div class="grid-2">
+      <h2 class="slide-title">3 модели продаж в одном окне: B2C, B2B и ссылка мастера B2B2C</h2>
+      <div class="grid-3">
         <div class="card">
-          <h3 class="card-h">Водители (B2C) и ссылка мастера</h3>
-          <p class="card-p">Подбор по фото СТС (GigaChat Vision), VIN или симптому на сайте <b>vinai.space</b> и в живом боте <b>MAX (@se14862059_1_bot)</b>.</p>
-          <p class="card-p">4 готовые корзины (Контракт → Оригинал), расчёт 9 служб доставки РФ, кэшбэк 5% в Гараже и B2B2C-ссылка мастера СТО клиенту без раскрытия оптовых цен.</p>
+          <div class="card-num">01</div>
+          <h3 class="card-h">Водители (B2C)</h3>
+          <p class="card-p">Подбор по фото СТС (GigaChat Vision), VIN, Frame или госномеру РФ → <b>4 готовые корзины</b> (Контракт, Бюджет, Оптимум, Оригинал).</p>
+          <p class="card-p">Витрина ТО, запись в СТО, <b>кэшбэк 5% «Баллы Гаража»</b>, +500 Б за друга, ПИН-код выдачи, забота CSI и поштучный возврат ЮKassa.</p>
         </div>
         <div class="card">
-          <h3 class="card-h">СТО, автопарки и FinOps (B2B)</h3>
-          <p class="card-p">Опрос всех оптовиков за &lt; 1 сек, автозамена дефицита (216 ч → 1.6 ч), счёт PDF с НДС 5% и выгрузка в 1С.</p>
-          <p class="card-p">Живые счета в <b>mcp.yookassa.ru</b> (ShopID 1550242), 2-стадийный холд под бронь склада и подключение любой новой СТО за 3 минуты в /b2b.</p>
+          <div class="card-num">02</div>
+          <h3 class="card-h">СТО и парки (B2B)</h3>
+          <p class="card-p">Оптовый подбор списком артикулов и заказ-нарядов 1С, <b>автозамена дефицита за 1.6 ч вместо 9 дней</b> под SLA ремонта.</p>
+          <p class="card-p">Счёт PDF с кириллицей и НДС 5%, ЭДО, проверка OEM-подлинности и <b>автоподписки ЮKassa</b> на регулярное ТО автопарков.</p>
+        </div>
+        <div class="card">
+          <div class="card-num">03</div>
+          <h3 class="card-h">Ссылка мастера (B2B2C)</h3>
+          <p class="card-p">Мастер СТО подбирает комплект на подъёмнике и в 1 клик формирует <b>приватную платёжную ссылку для клиента</b>.</p>
+          <p class="card-p">Владелец авто оплачивает детали через ЮKassa (СБП QR или «По частям 4×0%») по цене с наценкой СТО — опт полностью скрыт.</p>
         </div>
       </div>
     </div>
     <div class="slide-num">4</div>
   </section>
 
-  <!-- SLIDE 5: THREE CARDS (AI + MCP + HITL) -->
+  <!-- SLIDE 5: B2B2C MASTER LINK & 2-STAGE HOLD -->
   <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
     <div class="slide-pad">
-      <h2 class="slide-title">Роль ИИ, живой MCP ЮKassa и контроль человека (HITL)</h2>
-      <div class="grid-3">
+      <h2 class="slide-title">Преимущество для СТО: ссылка мастера клиенту и защита денег холдом</h2>
+      <div class="grid-2">
         <div class="card">
-          <div class="card-num">01</div>
-          <h3 class="card-h">GigaChat + Vision</h3>
-          <p class="card-p">Распознаёт фото СТС и живую речь («стучит подвеска», «что с деньгами?»), сам выбирает сценарий и план из 23 MCP-инструментов.</p>
+          <h3 class="card-h">Приватная ссылка мастера клиенту (/pay/...)</h3>
+          <ul class="card-list">
+            <li><b>Без заморозки оборотки СТО:</b> мастер выбирает нужную корзину, задаёт наценку своего сервиса (напр. +18%) и нажимает «Создать ссылку для клиента».</li>
+            <li><b>Защита оптовых цен (403 для B2C):</b> покупатель видит только итоговую цену СТО, список запчастей, срок доставки и VIN-гарантию — оптовый закуп скрыт на уровне API.</li>
+            <li><b>Удобная оплата в телефоне:</b> клиент платит через ЮKassa по СБП QR, картой или в рассрочку «По частям 4×0%», а СТО сразу получает прибыль с продажи деталей.</li>
+          </ul>
         </div>
         <div class="card">
-          <div class="card-num">02</div>
-          <h3 class="card-h">Живой MCP ЮKassa</h3>
-          <p class="card-p">Streamable HTTP к mcp.yookassa.ru: счета, платежи, сверка статусов, аналитика выручки и возвраты + стоп-кран маржи с НДС 5%.</p>
-        </div>
-        <div class="card">
-          <div class="card-num">03</div>
-          <h3 class="card-h">Human-in-the-Loop</h3>
-          <p class="card-p">ИИ не списывает и не возвращает деньги сам: 2-стадийный холд списывается только после брони склада, а возврат и recovery — кнопкой человека.</p>
+          <h3 class="card-h">2-стадийный холд + стоп-кран маржи</h3>
+          <ul class="card-list">
+            <li><b>Безопасный холд (capture: false):</b> деньги только замораживаются на карте клиента до фактического ответа оптового склада.</li>
+            <li><b>Подтвердил склад → capture, отказал → cancel за 0 сек:</b> вызов reserve_supplier_stock автоматически списывает оплату с чеком 54-ФЗ либо мгновенно снимает холд (без ожидания 3–5 дней).</li>
+            <li><b>Zero-Loss Guardrail:</b> алгоритм проверяет чистую прибыль каждой корзины после НДС 5%, УСН Д−Р 15%, тарифов ТК и эквайринга — 0 убыточных сделок.</li>
+          </ul>
         </div>
       </div>
     </div>
     <div class="slide-num">5</div>
   </section>
 
-  <!-- SLIDE 6: TEXT AND IMAGE (MAX BOT + YOOKASSA) -->
+  <!-- SLIDE 6: ARCHITECTURE 4 MCP + ALL 6 YOOKASSA CAPABILITIES -->
   <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
     <div class="slide-pad">
-      <h2 class="slide-title">Омниканальная оплата: vinai.space и бот в MAX</h2>
+      <h2 class="slide-title">Архитектура: 4 MCP-сервера (23 инструмента) и живой mcp.yookassa.ru</h2>
       <div class="grid-2">
         <div class="card">
-          <h3 class="card-h">Живые счета ЮKassa MCP и ПИН-код в чате</h3>
-          <p class="card-p">Агент вызывает <b>create_invoice</b> на <b>mcp.yookassa.ru</b> (магазин 1550242), возвращает реальную ссылку оплаты, QR-код и PDF-счёт с НДС 5%.</p>
-          <p class="card-p">В живом боте MAX <b>@se14862059_1_bot</b> кнопка «Я оплатил» проверяет статус оплаты в ЮKassa, начисляет 5% баллов в Гараж и выдаёт 4-значный ПИН-код получения.</p>
+          <h3 class="card-h">Экосистема 4 MCP и открытый JSON-RPC шлюз</h3>
+          <ul class="card-list">
+            <li><b>vinai-catalog-mcp (4):</b> decode_vin_or_sts, госномер РФ, search_parts_catalog (100+ авто + грузовики + мото), антиконтрафакт.</li>
+            <li><b>vinai-suppliers-pricing-mcp (7):</b> опрос оптовиков по API (&lt;150 мс), автозамена дефицита, авто-апсейл (датчики/шайбы), расчёт <b>9 служб доставки РФ</b> (Яндекс, Ozon, СДЭК, ДЛ, ПЭК, Байкал Сервис, Почта).</li>
+            <li><b>vinai-erp-1c-mcp (3):</b> синхронизация заказ-нарядов 1С:Автосервис и бухучёта; шлюз POST /api/v1/mcp/rpc открыт внешним ИИ-агентам.</li>
+          </ul>
         </div>
-        <div class="img-frame">
-          <img src="file:///tmp/yk_tpl_assets/shot_slide6.png" alt="Live Control Center и бот MAX" />
+        <div class="card">
+          <h3 class="card-h">Все 6 возможностей MCP ЮKassa (ShopID 1550242)</h3>
+          <ul class="card-list">
+            <li><b>Streamable HTTP:</b> живое подключение к <b>https://mcp.yookassa.ru</b> (initialize + Mcp-Session-Id + Bearer) и умная 54-ФЗ адаптация корзины.</li>
+            <li><b>Платежи и счета:</b> create_payment (СБП QR, карты, По частям, 2-стадийный холд) и create_invoice с реальными ссылками yookassa.ru/my/i/...</li>
+            <li><b>Аналитика, статус и возвраты:</b> get_payments, get_invoice, get_payment, create_refund / get_refunds + автоплатежи для регулярного ТО автопарков.</li>
+          </ul>
         </div>
       </div>
     </div>
     <div class="slide-num">6</div>
   </section>
 
-  <!-- SLIDE 7: BIG IMAGE (STOREFRONT) -->
+  <!-- SLIDE 7: AI + AUTONOMY + HITL -->
   <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
     <div class="slide-pad">
-      <h2 class="slide-title">Рабочий стол VIN.AI: автозамена, FinOps ЮKassa и MCP Trace</h2>
-      <div class="img-frame" style="flex: 1;">
-        <img src="file:///tmp/yk_tpl_assets/shot_slide7.png" alt="Витрина и рабочий стол VIN.AI" />
+      <h2 class="slide-title">Баланс ИИ-агента: LLM, автономность MCP и контроль человека (HITL)</h2>
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-num">01</div>
+          <h3 class="card-h">GigaChat + Vision OCR</h3>
+          <p class="card-p">Каскад <b>GigaChat (152-ФЗ РФ)</b> → резервные LLM → детерминированный fallback + <b>GigaChat-Pro Vision → Yandex OCR</b> для фото СТС.</p>
+          <p class="card-p">Разбирает живую речь («стучит спереди на Камри», «какие счета зависли?»), выбирает 1 из 4 намерений и план MCP.</p>
+        </div>
+        <div class="card">
+          <div class="card-num">02</div>
+          <h3 class="card-h">Автономно через MCP</h3>
+          <p class="card-p">При дефиците на ЦС (диск BMW — 9 дней) агент сам находит локальный <b>Zimmermann за 1.6 ч</b> и добавляет датчик износа.</p>
+          <p class="card-p">Считает доставку 9 ТК, блокирует минус по НДС 5% и сам выявляет зависшие счета в ЮKassa (get_payments / get_invoice).</p>
+        </div>
+        <div class="card">
+          <div class="card-num">03</div>
+          <h3 class="card-h">Human-in-the-Loop</h3>
+          <p class="card-p"><b>Цены и налоги считает точный код</b>, а не LLM — нейросеть физически не может выдумать цену или списать деньги вслепую.</p>
+          <p class="card-p">Capture холда (после склада), отправка напоминаний Payment Recovery «По частям 0%» и возвраты create_refund — строго по кнопке человека.</p>
+        </div>
       </div>
     </div>
     <div class="slide-num">7</div>
   </section>
 
-  <!-- SLIDE 8: THREE NUMBERS -->
+  <!-- SLIDE 8: OMNICHANNEL MAX BOT + LIVE PAYMENT -->
   <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
     <div class="slide-pad">
-      <h2 class="slide-title">Измеримый бизнес-эффект и масштаб рынка</h2>
-      <div class="grid-3">
-        <div class="metric-card">
-          <div class="metric-num">&lt; 1 сек</div>
-          <p class="metric-cap">опрос оптовиков по API вместо 25–40 минут вручную и замена дефицита за 1.6 ч вместо 216 ч</p>
+      <h2 class="slide-title">Омниканальные продажи 24/7: сайт vinai.space и живой бот в MAX</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-h">Живые счета ЮKassa MCP и ПИН-код в чате</h3>
+          <p class="card-p">Единый <b>unified_user_id</b> синхронизирует сайт, PWA, <b>MAX</b>, Telegram и ВК: клиент начинает подбор в чате, а дооформляет на сайте без потери корзины и баллов.</p>
+          <p class="card-p">В живом боте <b>@se14862059_1_bot</b> (24/7 на сервере) покупатель отправляет фото СТС или текст, получает 4 корзины и живой счёт <b>yookassa.ru/my/i/...</b></p>
+          <p class="card-p">Кнопка <b>«Я оплатил»</b> проверяет статус в ЮKassa MCP, начисляет 5% кэшбэка в Гараж, выдаёт 4-значный ПИН-код получения и запускает опрос заботы CSI.</p>
         </div>
-        <div class="metric-card">
-          <div class="metric-num">+157К ₽</div>
-          <p class="metric-cap">эффект в месяц для одной СТО (экономия 163 ч менеджера и 0% убытков с НДС 5%)</p>
-        </div>
-        <div class="metric-card">
-          <div class="metric-num">3 мин</div>
-          <p class="metric-cap">подключение новой СТО со своим YOOKASSA_MCP_TOKEN на рынке 2.21 млн запросов/мес</p>
+        <div class="img-frame">
+          <img src="file:///tmp/yk_tpl_assets/shot_slide6.png" alt="Live Control Center и бот MAX" />
         </div>
       </div>
     </div>
     <div class="slide-num">8</div>
   </section>
 
-  <!-- SLIDE 9: THANK YOU -->
+  <!-- SLIDE 9: BIG SCREENSHOT (STOREFRONT + WORKBENCH) -->
+  <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
+    <div class="slide-pad">
+      <h2 class="slide-title">Рабочий стол VIN.AI: 4 сценария в 1 клик, витрина ТО и MCP Trace</h2>
+      <div class="img-frame" style="flex: 1;">
+        <img src="file:///tmp/yk_tpl_assets/shot_slide7.png" alt="Витрина и рабочий стол VIN.AI" />
+      </div>
+    </div>
+    <div class="slide-num">9</div>
+  </section>
+
+  <!-- SLIDE 10: ECONOMICS & 6-DAY PAYBACK -->
+  <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
+    <div class="slide-pad">
+      <h2 class="slide-title">Экономика «Было → Стало» и окупаемость внедрения за 6 дней</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-h">Сравнение процессов («Было → Стало»)</h3>
+          <ul class="card-list">
+            <li><b>Опрос оптовиков по API:</b> 25–40 мин вручную → <b>&lt; 1 сек</b> через MCP</li>
+            <li><b>Замена дефицитной детали:</b> 216 ч простоя поста → <b>1.6 ч</b> (автоподбор)</li>
+            <li><b>Убыточные сделки (НДС 5% + ТК):</b> до 8–12% заказов → <b>0%</b> (Zero-Loss Guard)</li>
+            <li><b>Возврат при отказе склада:</b> 3–5 дней ожидания → <b>0 сек</b> (отмена холда)</li>
+            <li><b>Дожим брошенных счетов:</b> ручной обзвон → <b>+35%</b> Recovery HITL</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 class="card-h">Окупаемость для СТО (15 заказов/день, чек 8 500 ₽)</h3>
+          <ul class="card-list">
+            <li><b>Экономия 163 ч/мес менеджеров</b> (ставка 600 ₽/ч) = <b>+97 800 ₽/мес</b></li>
+            <li><b>+39 спасённых из дефицита заказов</b> (средняя маржа 14%) = <b>+46 410 ₽/мес</b></li>
+            <li><b>Дожим зависших счетов + «По частям 0%»</b> через ЮKassa = <b>+12 971 ₽/мес</b></li>
+            <li><b>Итого эффект: ~157 000 ₽/мес.</b> При тарифе 29 000 ₽/мес внедрение полностью <b>окупается за ~6 дней</b> (живой калькулятор на /analytics).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num">10</div>
+  </section>
+
+  <!-- SLIDE 11: MARKET, 3-MIN ONBOARDING & ENGINEERING QUALITY -->
+  <section class="slide">
+    <img class="vin-badge-inner" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
+    <div class="slide-pad">
+      <h2 class="slide-title">Масштаб рынка, подключение партнёра за 3 минуты и качество кода</h2>
+      <div class="grid-3">
+        <div class="metric-card">
+          <div class="metric-num">2.21 млн</div>
+          <p class="metric-cap">целевых запросов в месяц по Яндекс.Вордстат (100 городов РФ, 111 категорий запчастей) — просчитанное ядро спроса</p>
+        </div>
+        <div class="metric-card">
+          <div class="metric-num">3 мин</div>
+          <p class="metric-cap">подключение любой новой СТО или магазина в /b2b без правок кода: реквизиты, наценка и свой YOOKASSA_MCP_TOKEN</p>
+        </div>
+        <div class="metric-card">
+          <div class="metric-num">18 / 18</div>
+          <p class="metric-cap">unit-тестов + 10/10 smoke-проверок MCP, защита JWT / HMAC / SSRF / HITL и 0 ошибок сборки Next.js</p>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num">11</div>
+  </section>
+
+  <!-- SLIDE 12: THANK YOU -->
   <section class="slide">
     <img class="hero-bg" src="file:///tmp/yk_tpl_assets/image1.png" alt="" />
-    <img class="hero-logo" style="left: 52px;" src="file:///tmp/yk_tpl_assets/image2.png" alt="ЮKassa" />
+    <div class="hero-brand-bar" style="left: 52px;">
+      <img class="hero-logo" src="file:///tmp/yk_tpl_assets/image2.png" alt="ЮKassa" />
+      <span class="hero-cross">×</span>
+      <img class="vin-badge-hero" src="file:///tmp/yk_tpl_assets/vin_logo.png" alt="VIN.AI" />
+    </div>
     <img class="hero-badge" src="file:///tmp/yk_tpl_assets/image3.png" alt="ЮKassa MCP" />
     <div style="position: absolute; left: 52px; top: 270px; width: 920px;">
       <h2 class="thanks-title">Спасибо<br />за внимание!</h2>

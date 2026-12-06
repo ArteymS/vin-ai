@@ -6,7 +6,7 @@
 - **Масштабирование (как интегратор):** любой автосервис (СТО), автопарк или магазин автозапчастей подключается за **3 минуты** через встроенный мультитенант-мастер на `/b2b` (название, ИНН, наценка, `YOOKASSA_MCP_TOKEN`).
 - **Живой сайт (веб-витрина + ИИ-агент + FinOps):** [vinai.space](http://vinai.space) *(задеплоено на SpaceWeb + РФ-сервере; по мере выпуска Let's Encrypt на SpaceWeb откроется и по `https://vinai.space`)*
 - **Живой бот в мессенджере MAX:** [max.ru/se14862059_1_bot](https://max.ru/se14862059_1_bot) (`@se14862059_1_bot` — работает 24/7 на сервере: фото СТС/VIN, подбор 4 корзин, оплата ЮKassa, проверка статуса и ПИН-код выдачи прямо в чате)
-- **Материалы защиты (шаблон ЮKassa MCP, 9 слайдов):** [Презентация PDF](docs/VINAI_Hackathon_Pitch.pdf) · [Презентация PPTX](docs/VINAI_Hackathon_Pitch.pptx) · [Сценарий 3-минутной защиты и Q&A простыми словами](docs/HACKATHON_DEMO_GUIDE.md) · [Аватарка бота](docs/vin_ai_bot_avatar.png)
+- **Материалы защиты (шаблон ЮKassa MCP, 12 слайдов):** [Презентация PDF](docs/VINAI_Hackathon_Pitch.pdf) · [Презентация PPTX](docs/VINAI_Hackathon_Pitch.pptx) · [Сценарий 3-минутной защиты и Q&A простыми словами](docs/HACKATHON_DEMO_GUIDE.md) · [Аватарка бота](docs/vin_ai_bot_avatar.png)
 
 ---
 
