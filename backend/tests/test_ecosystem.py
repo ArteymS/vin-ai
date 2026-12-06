@@ -1478,6 +1478,73 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertTrue(claim_data["return_pass_code"].startswith("CORE-"))
         self.assertEqual(claim_data["rebate_amount_rub"], 1500)
 
+    def test_22_dvi_recalc_tires_battery_oes_pdf_and_tsb(self) -> None:
+        # 1. Tires + Battery single-field query -> tires_kit (oversized), battery_akb, OES advisor, TSB advisor
+        res = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "К412МР799 зимние шины 205/55 R16 и аккумулятор 60 Ач"},
+        )
+        self.assertEqual(res.status_code, 200)
+        d = res.json()
+        self.assertEqual(d["decoded_vehicle"]["brand"], "Kia")
+        opt_cart = next(c for c in d["carts"] if c["tier"] == "optimum")
+        self.assertTrue(opt_cart["is_oversized_cargo"])
+        item_names = " ".join(i["name"].lower() for i in opt_cart["items"])
+        self.assertIn("205/55 r16", item_names)
+        self.assertIn("аккумулятор", item_names)
+        self.assertIsNotNone(opt_cart.get("oes_advisor"))
+        self.assertGreaterEqual(opt_cart["oes_advisor"]["savings_pct"], 5)
+        self.assertIsNotNone(d.get("mileage_advisor"))
+        self.assertGreaterEqual(len(d["mileage_advisor"]["checkpoints"]), 3)
+        self.assertIn("R15", d["engineering_specs"]["oem_tire_sizes"])
+        self.assertIn("60", d["engineering_specs"]["battery_spec"])
+
+        # 2. Create STO client link -> DVI tagging, wholesale hidden, recalculate & customer estimate PDF
+        create_res = self.client.post(
+            "/api/v1/payments/sto-client-link",
+            json={
+                "profile_type": "b2b",
+                "tier": "optimum",
+                "vehicle_label": "BMW X5 G05 (2020)",
+                "wholesale_amount_rub": 20000,
+                "markup_percent": 20,
+                "labor_cost_rub": 3000,
+                "items": [
+                    {"name": "Диск Zimmermann", "brand": "Zimmermann", "article": "150.2952.20", "qty": 1, "unit_price_rub": 15000},
+                    {"name": "Фильтр салона", "brand": "MANN", "article": "CUK24013", "qty": 1, "unit_price_rub": 1000},
+                ],
+            },
+        )
+        self.assertEqual(create_res.status_code, 200)
+        link_id = create_res.json()["link"]["link_id"]
+        old_pay_id = create_res.json()["link"]["payment_id"]
+
+        pub = self.client.get(f"/api/v1/payments/sto-client-link/{link_id}")
+        self.assertEqual(pub.status_code, 200)
+        pub_data = pub.json()
+        self.assertNotIn("wholesale_amount_rub", pub_data)
+        self.assertNotIn("wholesale_unit_rub", pub_data["items"][0])
+        self.assertEqual(pub_data["items"][0]["dvi_status"], "critical")
+        self.assertEqual(pub_data["items"][-1]["dvi_status"], "recommended")
+        self.assertFalse(pub_data["items"][-1]["selected"])
+
+        # Enable all recommended items including the optional DVI wiper kit (+1490 RUB)
+        all_indices = list(range(len(pub_data["items"])))
+        recalc = self.client.post(
+            f"/api/v1/payments/sto-client-link/{link_id}/recalculate",
+            json={"selected_indices": all_indices},
+        )
+        self.assertEqual(recalc.status_code, 200)
+        rec_data = recalc.json()
+        self.assertEqual(rec_data["client_total_rub"], pub_data["client_total_rub"] + 1490)
+        self.assertNotEqual(rec_data["payment_id"], old_pay_id)
+        self.assertNotIn("wholesale_amount_rub", rec_data)
+
+        pdf_res = self.client.get(f"/api/v1/payments/sto-client-link/{link_id}/estimate-pdf")
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res.headers["content-type"], "application/pdf")
+        self.assertTrue(pdf_res.content.startswith(b"%PDF"))
+
 
 if __name__ == "__main__":
     unittest.main()

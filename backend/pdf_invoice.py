@@ -223,3 +223,128 @@ def generate_b2b_invoice_pdf(order: Dict[str, Any]) -> bytes:
 
     doc.build(elements)
     return buf.getvalue()
+
+
+def generate_sto_client_estimate_pdf(link: Dict[str, Any]) -> bytes:
+    """Render a client-facing STO Digital Vehicle Inspection & Estimate PDF (zero wholesale leakage)."""
+    font_name = _ensure_cyrillic_font()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=16 * mm,
+        rightMargin=16 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "DviTitle",
+        parent=styles["Heading2"],
+        fontName=font_name,
+        fontSize=14,
+        leading=18,
+        textColor=colors.HexColor("#0A1120"),
+    )
+    normal_style = ParagraphStyle(
+        "DviBody",
+        parent=styles["Normal"],
+        fontName=font_name,
+        fontSize=9,
+        leading=13,
+        textColor=colors.HexColor("#1E293B"),
+    )
+    small_style = ParagraphStyle(
+        "DviSmall",
+        parent=styles["Normal"],
+        fontName=font_name,
+        fontSize=8,
+        leading=11,
+        textColor=colors.HexColor("#475569"),
+    )
+
+    sto_name = str(link.get("sto_company_name") or "Автосервис СТО · Партнёр VIN.AI")
+    vehicle_label = str(link.get("vehicle_label") or "Автомобиль")
+    client_name = str(link.get("client_name") or "Клиент")
+    client_phone = str(link.get("client_phone") or "")
+    link_id = str(link.get("link_id") or "")
+    total_rub = int(link.get("client_total_rub") or 0)
+    labor_rub = int(link.get("labor_cost_rub") or 0)
+    per_part = int(link.get("installments_per_part_rub") or round(total_rub / 4.0))
+    created_raw = str(link.get("created_at") or datetime.utcnow().isoformat())[:10]
+
+    elements: List[Any] = []
+    elements.append(
+        Paragraph("<b>Акт осмотра и смета на ремонт № %s от %s</b>" % (link_id[-6:].upper(), created_raw), title_style)
+    )
+    elements.append(Spacer(1, 3 * mm))
+    elements.append(
+        Paragraph(
+            "<b>Исполнитель:</b> %s<br/><b>Автомобиль:</b> %s<br/><b>Заказчик:</b> %s (%s)"
+            % (sto_name, vehicle_label, client_name, client_phone),
+            normal_style,
+        )
+    )
+    elements.append(Spacer(1, 4 * mm))
+
+    table_data: List[List[Any]] = [
+        [
+            Paragraph("<b>№</b>", small_style),
+            Paragraph("<b>Узел / Позиция (Акт осмотра)</b>", small_style),
+            Paragraph("<b>Статус</b>", small_style),
+            Paragraph("<b>Кол-во</b>", small_style),
+            Paragraph("<b>Сумма, ₽</b>", small_style),
+        ]
+    ]
+    items = [it for it in (link.get("items") or []) if it.get("selected", True)]
+    for idx, item in enumerate(items, 1):
+        dvi_tag = "Критично" if item.get("dvi_status") != "recommended" else "Рекомендовано"
+        line_p = int(item.get("line_total_rub") or int(item.get("unit_price_rub") or 0) * max(1, int(item.get("qty") or 1)))
+        table_data.append(
+            [
+                Paragraph(str(idx), small_style),
+                Paragraph("%s (%s %s)" % (str(item.get("name") or "Деталь")[:65], str(item.get("brand") or ""), str(item.get("article") or "")), small_style),
+                Paragraph(dvi_tag, small_style),
+                Paragraph("%d шт." % max(1, int(item.get("qty") or 1)), small_style),
+                Paragraph("{:,}".format(line_p).replace(",", " "), small_style),
+            ]
+        )
+    if labor_rub > 0:
+        table_data.append(
+            [
+                Paragraph(str(len(items) + 1), small_style),
+                Paragraph("Работы по замене, диагностике и регламенту СТО", small_style),
+                Paragraph("Сервис СТО", small_style),
+                Paragraph("1 усл.", small_style),
+                Paragraph("{:,}".format(labor_rub).replace(",", " "), small_style),
+            ]
+        )
+
+    items_table = Table(table_data, colWidths=[10 * mm, 88 * mm, 32 * mm, 18 * mm, 30 * mm])
+    items_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E2E8F0")),
+                ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#64748B")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("PADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    elements.append(items_table)
+    elements.append(Spacer(1, 5 * mm))
+    elements.append(
+        Paragraph("<b>Итого по согласованной смете: %s ₽</b>" % "{:,}".format(total_rub).replace(",", " "), title_style)
+    )
+    elements.append(
+        Paragraph(
+            "Доступна оплата по СБП / Картой или По частям: 4 × %s ₽ (0%%). "
+            "100%% гарантия совместимости по VIN и чек 54-ФЗ через ЮKassa."
+            % "{:,}".format(per_part).replace(",", " "),
+            normal_style,
+        )
+    )
+    doc.build(elements)
+    return buf.getvalue()

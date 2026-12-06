@@ -25,6 +25,7 @@ from mcp_servers.catalog_mcp import (
     extract_rf_plate_from_text,
     extract_vin_or_frame_from_text,
     get_engineering_specs,
+    get_mileage_advisor,
     resolve_obd2_codes,
 )
 from mcp_servers.erp_1c_mcp import erp_1c_mcp_server
@@ -386,6 +387,12 @@ class AgentOrchestrator:
             model=str(decoded.get("model") or "Rio IV"),
             vehicle_type=effective_vtype,
         )
+        mileage_adv = get_mileage_advisor(
+            brand=str(decoded.get("brand") or "Kia"),
+            model=str(decoded.get("model") or "Rio IV"),
+            vehicle_type=effective_vtype,
+            message=req.message or "",
+        )
         fitment_clarification = self._build_fitment_clarification(
             decoded=decoded,
             items=items,
@@ -422,6 +429,7 @@ class AgentOrchestrator:
             obd2_diagnostics=obd2_list,
             engineering_specs=eng_specs,
             fitment_clarification=fitment_clarification,
+            mileage_advisor=mileage_adv,
         )
 
     async def _process_finops_query(

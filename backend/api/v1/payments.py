@@ -6,16 +6,19 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import Response
 
 from backend.agent_orchestrator import orchestrator
 from backend.config import settings
 from backend.database import db
+from backend.pdf_invoice import generate_sto_client_estimate_pdf
 from backend.schemas import (
     AutopayCreateRequest,
     InvoiceCreateRequest,
     PaymentCreateRequest,
     RefundRequest,
     StoClientLinkCreateRequest,
+    StoLinkRecalculateRequest,
 )
 from backend.security import (
     decode_access_token,
@@ -275,11 +278,13 @@ async def create_sto_client_payment_link(
     factor = 1.0 + (req.markup_percent / 100.0)
     public_items: List[Dict[str, Any]] = []
     parts_client_sum = 0
-    for item in req.items:
+    total_input_items = len(req.items)
+    for idx, item in enumerate(req.items):
         qty = max(1, int(item.get("qty") or 1))
         base_unit = int(item.get("unit_price_rub") or item.get("price_rub") or 0)
         client_unit = int(round((base_unit * factor) / 10.0) * 10)
         parts_client_sum += client_unit * qty
+        is_rec = bool(item.get("is_upsell")) or (total_input_items >= 2 and idx == total_input_items - 1)
         public_items.append(
             {
                 "name": item.get("name", "Автозапчасть"),
@@ -288,6 +293,14 @@ async def create_sto_client_payment_link(
                 "qty": qty,
                 "unit_price_rub": client_unit,
                 "line_total_rub": client_unit * qty,
+                "wholesale_unit_rub": base_unit,
+                "dvi_status": "recommended" if is_rec else "critical",
+                "dvi_note": (
+                    "Рекомендуется заменить при текущем пробеге"
+                    if is_rec
+                    else "Обязательно к замене (выявлен критичный износ на подъёмнике)"
+                ),
+                "selected": True,
             }
         )
 
@@ -301,8 +314,34 @@ async def create_sto_client_payment_link(
                 "qty": 1,
                 "unit_price_rub": parts_client_sum,
                 "line_total_rub": parts_client_sum,
+                "wholesale_unit_rub": int(req.wholesale_amount_rub),
+                "dvi_status": "critical",
+                "dvi_note": "Основной ремонтный комплект",
+                "selected": True,
             }
         )
+
+    # Append 1 optional seasonal DVI upsell (unchecked by default so initial client_total_rub is unchanged)
+    public_items.append(
+        {
+            "name": "Щётки стеклоочистителя всесезонные + омыватель −25°C",
+            "brand": "Bosch / VIN.AI",
+            "article": "DVI-WIPER-SET",
+            "qty": 1,
+            "unit_price_rub": 1490,
+            "line_total_rub": 1490,
+            "wholesale_unit_rub": 950,
+            "dvi_status": "recommended",
+            "dvi_note": "Рекомендация мастера при осмотре (скидка пока авто в боксе)",
+            "selected": False,
+        }
+    )
+
+    active_items_for_payment = [
+        {k: v for k, v in it.items() if k != "wholesale_unit_rub"}
+        for it in public_items
+        if it.get("selected", True)
+    ]
 
     client_total_rub = parts_client_sum + int(req.labor_cost_rub)
     sto_profit_rub = max(0, client_total_rub - int(req.wholesale_amount_rub))
@@ -320,7 +359,7 @@ async def create_sto_client_payment_link(
             "customer_contact": req.client_phone,
             "description": "%s · Ремонт %s" % (req.sto_company_name, req.vehicle_label),
             "return_url": public_url,
-            "items": public_items + (
+            "items": active_items_for_payment + (
                 [{"name": "Работы СТО по установке", "qty": 1, "unit_price_rub": req.labor_cost_rub}]
                 if req.labor_cost_rub > 0
                 else []
@@ -394,6 +433,114 @@ async def get_sto_client_link_public(link_id: str) -> Dict[str, Any]:
     if not link:
         raise HTTPException(status_code=404, detail="Платёжная ссылка не найдена")
     return link
+
+
+@router.post(
+    "/sto-client-link/{link_id}/recalculate",
+    summary="Пересчитать смету DVI клиентом СТО и обновить платёж ЮKassa MCP",
+)
+async def recalculate_sto_client_link(
+    link_id: str,
+    req: StoLinkRecalculateRequest,
+) -> Dict[str, Any]:
+    link = await db.get_sto_payment_link(link_id, public_only=False)
+    if not link:
+        raise HTTPException(status_code=404, detail="Платёжная ссылка не найдена")
+    if link.get("status") == "succeeded":
+        raise HTTPException(status_code=400, detail="Счёт уже оплачен и не может быть пересчитан")
+
+    items = list(link.get("items") or [])
+    markup_pct = float(link.get("markup_percent") or 20.0)
+    factor = 1.0 + (markup_pct / 100.0)
+    selected_set = set(req.selected_indices)
+
+    updated_items: List[Dict[str, Any]] = []
+    for idx, it in enumerate(items):
+        copy_it = dict(it)
+        if copy_it.get("dvi_status") != "recommended":
+            copy_it["selected"] = True
+        else:
+            copy_it["selected"] = idx in selected_set
+        updated_items.append(copy_it)
+
+    if updated_items and not any(it.get("selected") for it in updated_items):
+        updated_items[0]["selected"] = True
+
+    active_items = [it for it in updated_items if it.get("selected")]
+    parts_client_sum = sum(int(it.get("line_total_rub") or 0) for it in active_items)
+    wholesale_sum = 0
+    for it in active_items:
+        qty = max(1, int(it.get("qty") or 1))
+        wu = int(it.get("wholesale_unit_rub") or round(int(it.get("unit_price_rub") or 0) / max(1.0, factor)))
+        wholesale_sum += wu * qty
+
+    labor_cost_rub = int(link.get("labor_cost_rub") or 0)
+    new_total = max(100, parts_client_sum + labor_cost_rub)
+    new_profit = max(0, new_total - wholesale_sum)
+
+    order_id = str(link.get("order_id") or ("ORD-STO-%s" % uuid.uuid4().hex[:4].upper()))
+    public_url = "%s/pay/%s" % (settings.frontend_url.rstrip("/"), link_id)
+    receipt_items = [
+        {k: v for k, v in it.items() if k != "wholesale_unit_rub"}
+        for it in active_items
+    ]
+    if labor_cost_rub > 0:
+        receipt_items.append({"name": "Работы СТО по установке", "qty": 1, "unit_price_rub": labor_cost_rub})
+
+    pay_res, _ = await orchestrator.yookassa_bridge.call_tool(
+        "create_yookassa_payment",
+        {
+            "order_id": order_id,
+            "amount_rub": new_total,
+            "payment_method": "sbp",
+            "idempotence_key": "sto-recalc-%s-%s" % (link_id, uuid.uuid4().hex[:8]),
+            "customer_contact": str(link.get("client_phone") or "+79990001122"),
+            "description": "%s · Ремонт %s (DVI)" % (link.get("sto_company_name"), link.get("vehicle_label")),
+            "return_url": public_url,
+            "items": receipt_items,
+            "split_metadata": {
+                "sto_company": link.get("sto_company_name"),
+                "wholesale_rub": wholesale_sum,
+                "sto_profit_rub": new_profit,
+            },
+            "channel": "b2b2c_link",
+        },
+    )
+
+    updated = await db.update_sto_payment_link_recalc(
+        link_id=link_id,
+        order_id=order_id,
+        data={
+            "wholesale_amount_rub": wholesale_sum,
+            "sto_profit_rub": new_profit,
+            "client_total_rub": new_total,
+            "public_items": updated_items,
+            "active_items": [
+                {k: v for k, v in it.items() if k != "wholesale_unit_rub"}
+                for it in active_items
+            ],
+        },
+        payment_result=pay_res,
+    )
+    if not updated:
+        raise HTTPException(status_code=500, detail="Не удалось обновить смету DVI")
+    return updated
+
+
+@router.get(
+    "/sto-client-link/{link_id}/estimate-pdf",
+    summary="Скачать акт осмотра и смету для клиента СТО в PDF (без оптовых цен)",
+)
+async def get_sto_client_estimate_pdf(link_id: str) -> Response:
+    link = await db.get_sto_payment_link(link_id, public_only=True)
+    if not link:
+        raise HTTPException(status_code=404, detail="Платёжная ссылка не найдена")
+    pdf_bytes = generate_sto_client_estimate_pdf(link)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="estimate-%s.pdf"' % link_id},
+    )
 
 
 @router.get("/subscriptions", summary="Список автоподписок ЮKassa на регулярное ТО")

@@ -93,6 +93,7 @@ class CartBundle(BaseModel):
     labor_estimate_rub: int = 2000
     core_rebate_rub: int = 0
     core_eligible_label: Optional[str] = None
+    oes_advisor: Optional[Dict[str, Any]] = None
     installments_per_part_rub: Optional[int] = None
     installments_label: Optional[str] = None
     delivery_method: str
@@ -148,6 +149,7 @@ class AgentChatResponse(BaseModel):
     obd2_diagnostics: List[Dict[str, Any]] = Field(default_factory=list)
     engineering_specs: Optional[Dict[str, Any]] = None
     fitment_clarification: Optional[Dict[str, Any]] = None
+    mileage_advisor: Optional[Dict[str, Any]] = None
 
 
 class VehicleCreateRequest(BaseModel):
@@ -200,6 +202,10 @@ class StoClientLinkCreateRequest(BaseModel):
     client_phone: str = Field(default="+79990001122", max_length=64)
     sto_company_name: str = Field(default="СТО «ТехноБокс Сервис»", max_length=128)
     items: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class StoLinkRecalculateRequest(BaseModel):
+    selected_indices: List[int] = Field(default_factory=list)
 
 
 class AutopayCreateRequest(BaseModel):

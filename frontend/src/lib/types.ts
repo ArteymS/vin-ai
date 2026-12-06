@@ -59,6 +59,13 @@ export interface CartBundle {
   labor_estimate_rub?: number;
   core_rebate_rub?: number;
   core_eligible_label?: string | null;
+  oes_advisor?: {
+    conveyor_supplier: string;
+    savings_rub: number;
+    savings_pct: number;
+    sto_defect_rate_pct: number;
+    summary: string;
+  } | null;
   installments_per_part_rub?: number | null;
   installments_label?: string | null;
   delivery_method: string;
@@ -196,12 +203,27 @@ export interface EngineeringSpecs {
   engine_label: string;
   oil_capacity_l: number;
   oil_viscosity: string;
+  oem_tire_sizes?: string;
+  battery_spec?: string;
   canister_advice: string;
   needs_extra_liter: boolean;
   drain_plug_torque_nm: string;
   wheel_torque_nm: string;
   caliper_torque_nm: string;
   required_tools: string[];
+}
+
+export interface MileageAdvisor {
+  vehicle_key: string;
+  engine_label?: string;
+  reference_mileage_km: number;
+  checkpoints: Array<{
+    title: string;
+    interval: string;
+    risk_level: string;
+    why: string;
+    quick_query: string;
+  }>;
 }
 
 export interface FitmentClarification {
@@ -226,6 +248,7 @@ export interface AgentChatResponse {
   obd2_diagnostics?: Obd2Diagnostic[];
   engineering_specs?: EngineeringSpecs | null;
   fitment_clarification?: FitmentClarification | null;
+  mileage_advisor?: MileageAdvisor | null;
   llm_meta?: {
     provider: string;
     model: string;
@@ -423,6 +446,9 @@ export interface StoPaymentLinkPublic {
     qty: number;
     unit_price_rub: number;
     line_total_rub: number;
+    dvi_status?: "critical" | "recommended";
+    dvi_note?: string;
+    selected?: boolean;
   }>;
   sbp_qr_data?: string | null;
   confirmation_url?: string | null;

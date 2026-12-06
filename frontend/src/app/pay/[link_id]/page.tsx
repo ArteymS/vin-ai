@@ -3,11 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
   CreditCard,
   ExternalLink,
+  FileText,
   Loader2,
+  Lock,
   RefreshCw,
   ShieldCheck,
   Wrench,
@@ -20,9 +23,22 @@ export default function StoPublicPayPage() {
   const linkId = params?.link_id || "";
 
   const [data, setData] = useState<StoPaymentLinkPublic | null>(null);
+  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [recalcBusy, setRecalcBusy] = useState(false);
+  const [recalcNotice, setRecalcNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function syncSelectedFromLink(linkData: StoPaymentLinkPublic) {
+    const idxs: number[] = [];
+    (linkData.items || []).forEach((it, idx) => {
+      if (it.selected !== false || it.dvi_status !== "recommended") {
+        idxs.push(idx);
+      }
+    });
+    setSelectedIndices(idxs);
+  }
 
   async function loadLink() {
     if (!linkId) return;
@@ -30,7 +46,9 @@ export default function StoPublicPayPage() {
     try {
       const res = await fetch(`/api/v1/payments/sto-client-link/${encodeURIComponent(linkId)}`);
       if (!res.ok) throw new Error("Ссылка на оплату не найдена или истекла");
-      setData(await res.json());
+      const json: StoPaymentLinkPublic = await res.json();
+      setData(json);
+      syncSelectedFromLink(json);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка загрузки счёта");
     } finally {
@@ -56,6 +74,39 @@ export default function StoPublicPayPage() {
       }
     } finally {
       setPaying(false);
+    }
+  }
+
+  async function handleRecalculateDvi() {
+    if (!data) return;
+    setRecalcBusy(true);
+    setRecalcNotice(null);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/payments/sto-client-link/${encodeURIComponent(data.link_id)}/recalculate`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ selected_indices: selectedIndices }),
+        }
+      );
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(txt || "Не удалось обновить смету");
+      }
+      const updated: StoPaymentLinkPublic = await res.json();
+      setData(updated);
+      syncSelectedFromLink(updated);
+      setRecalcNotice(
+        `Смета согласована и пересчитана через ЮKassa MCP: ${updated.client_total_rub.toLocaleString(
+          "ru-RU"
+        )} ₽ (новый QR/чек 54-ФЗ готов).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка пересчёта сметы");
+    } finally {
+      setRecalcBusy(false);
     }
   }
 
@@ -120,22 +171,122 @@ export default function StoPublicPayPage() {
         </div>
 
         <div className="mt-4 space-y-2">
-          <div className="text-xs font-semibold uppercase tracking-wider text-vin-muted">
-            Подобранные запчасти и работы
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-vin-muted">
+              Цифровой акт осмотра с подъёмника (DVI)
+            </div>
+            <a
+              href={`/api/v1/payments/sto-client-link/${encodeURIComponent(data.link_id)}/estimate-pdf`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>Скачать акт осмотра PDF</span>
+            </a>
           </div>
-          {data.items.map((item, idx) => (
-            <div key={idx} className="flex items-center justify-between rounded-lg bg-[#162442]/70 px-3 py-2 text-xs">
-              <div className="pr-3">
-                <div className="font-medium text-vin-text">{item.name}</div>
-                <div className="font-mono text-[11px] text-vin-muted">
-                  {item.brand} {item.article} × {item.qty}
+
+          {data.items.map((item, idx) => {
+            const isRec = item.dvi_status === "recommended";
+            const isChecked = isRec ? selectedIndices.includes(idx) : true;
+            const canToggle = isRec && data.status !== "succeeded";
+            return (
+              <div
+                key={idx}
+                className={`rounded-xl border px-3 py-2.5 text-xs transition ${
+                  isRec
+                    ? isChecked
+                      ? "border-amber-400/45 bg-amber-500/10"
+                      : "border-subtle bg-[#0A1120]/60 opacity-75"
+                    : "border-rose-500/35 bg-[#162442]/80"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <label className={`flex items-start gap-2.5 ${canToggle ? "cursor-pointer" : ""}`}>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      disabled={!canToggle}
+                      onChange={() => {
+                        if (!canToggle) return;
+                        setSelectedIndices((prev) =>
+                          prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+                        );
+                      }}
+                      className="mt-0.5 accent-amber-400"
+                    />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isRec ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                            <AlertTriangle className="h-3 w-3" /> Рекомендация СТО
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                            <Lock className="h-3 w-3" /> Критично · обязательно
+                          </span>
+                        )}
+                        <span className="font-semibold text-vin-text">{item.name}</span>
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-vin-muted">
+                        {item.brand} {item.article} × {item.qty}
+                      </div>
+                      {item.dvi_note ? (
+                        <div className="mt-0.5 text-[10px] text-vin-muted">{item.dvi_note}</div>
+                      ) : null}
+                    </div>
+                  </label>
+                  <div className="shrink-0 font-bold text-vin-text">
+                    {item.line_total_rub.toLocaleString("ru-RU")} ₽
+                  </div>
                 </div>
               </div>
-              <div className="shrink-0 font-semibold text-vin-text">
-                {item.line_total_rub.toLocaleString("ru-RU")} ₽
+            );
+          })}
+
+          {(() => {
+            const savedSet = new Set(
+              data.items
+                .map((it, i) => (it.selected !== false || it.dvi_status !== "recommended" ? i : -1))
+                .filter((i) => i >= 0)
+            );
+            const curSet = new Set(selectedIndices);
+            const isDirty =
+              savedSet.size !== curSet.size || [...savedSet].some((i) => !curSet.has(i));
+            const draftPartsSum = data.items.reduce((sum, it, i) => {
+              const inc = it.dvi_status !== "recommended" ? true : curSet.has(i);
+              return sum + (inc ? it.line_total_rub : 0);
+            }, 0);
+            const draftTotalRub = draftPartsSum + (data.labor_cost_rub || 0);
+            return isDirty && data.status !== "succeeded" ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="font-bold text-amber-200">
+                    Вы изменили набор рекомендаций: к оплате {draftTotalRub.toLocaleString("ru-RU")} ₽
+                  </div>
+                  <div className="text-[10px] text-amber-100/80">
+                    Нажмите, чтобы перевыпустить QR СБП и чек 54-ФЗ на точную сумму в ЮKassa MCP
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={recalcBusy}
+                  onClick={() => void handleRecalculateDvi()}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-60"
+                >
+                  {recalcBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  <span>Применить и обновить счёт ({draftTotalRub.toLocaleString("ru-RU")} ₽)</span>
+                </button>
               </div>
+            ) : null;
+          })()}
+
+          {recalcNotice ? (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-200">
+              {recalcNotice}
             </div>
-          ))}
+          ) : null}
+
           {data.labor_cost_rub > 0 ? (
             <div className="flex items-center justify-between rounded-lg bg-[#162442]/70 px-3 py-2 text-xs">
               <div className="flex items-center gap-1.5 font-medium text-sky-300">

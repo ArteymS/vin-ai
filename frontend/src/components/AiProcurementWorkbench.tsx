@@ -77,6 +77,7 @@ const CHIPS_BY_SEGMENT: Record<VehicleType, string[]> = {
     "К412МР799 ТО-60000 + передние колодки",
     "WBACR61090LJ98231 диски и колодки срочно для СТО",
     "К412МР799 ошибка P0302 троит",
+    "К412МР799 зимние шины 195/55 R16 и аккумулятор 60 Ач",
     "ZVW30-1245890 расходники гибрид",
   ],
   truck: [
@@ -146,6 +147,8 @@ interface ParsedOmnibox {
   frame: string | null;
   plate: string | null;
   obdCodes: string[];
+  tireSize: string | null;
+  batteryRequested: boolean;
   articles: string[];
   urgent: boolean;
   b2b: boolean;
@@ -209,6 +212,16 @@ function parseOmniboxInput(raw: string): ParsedOmnibox {
     if (!obdCodes.includes(m[1])) obdCodes.push(m[1]);
   }
 
+  let tireSize: string | null = null;
+  const tireMatch = upper.match(/\b(\d{3})\s*\/\s*(\d{2})\s*[RР]\s*(\d{2}(?:\.5)?)\b/);
+  if (tireMatch) {
+    tireSize = `${tireMatch[1]}/${tireMatch[2]} R${tireMatch[3]}`;
+  }
+  const batteryRequested =
+    /(?:^|[^A-Za-zА-Яа-яЁё0-9])(акб|аккумулятор[а-яё]*|agm|efb|\d{2,3}\s*(?:ач|а·ч|ah))(?=$|[^A-Za-zА-Яа-яЁё0-9])/i.test(
+      text
+    );
+
   const articles: string[] = [];
   const rawTokens = upper.split(/[\s,;:|()\[\]]+/).filter(Boolean);
   for (const tok of rawTokens) {
@@ -268,6 +281,8 @@ function parseOmniboxInput(raw: string): ParsedOmnibox {
     frame,
     plate,
     obdCodes,
+    tireSize,
+    batteryRequested,
     articles,
     urgent,
     b2b,
@@ -1120,6 +1135,8 @@ export function AiProcurementWorkbench({
           parsed.frame ||
           parsed.plate ||
           parsed.obdCodes.length > 0 ||
+          parsed.tireSize ||
+          parsed.batteryRequested ||
           parsed.articles.length > 0 ||
           parsed.urgent ||
           parsed.b2b ||
@@ -1141,6 +1158,16 @@ export function AiProcurementWorkbench({
                   <Wrench className="h-3 w-3" /> OBD-II: {code}
                 </span>
               ))}
+              {parsed.tireSize ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 font-mono font-semibold text-sky-200">
+                  Шины: {parsed.tireSize}
+                </span>
+              ) : null}
+              {parsed.batteryRequested ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-200">
+                  Подбор АКБ
+                </span>
+              ) : null}
               {parsed.vin ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300">
                   VIN: {parsed.vin}
@@ -1328,7 +1355,7 @@ export function AiProcurementWorkbench({
             { title: "Фильтры", q: "Масляный, воздушный и угольный фильтр салона" },
             { title: "Подвеска", q: "Стойки стабилизатора, рычаги и шаровые" },
             { title: "АКБ и свечи", q: "Свечи зажигания и аккумулятор AGM/EFB" },
-            { title: "Щётки и сезон", q: "Зимние щётки стеклоочистителя и антифриз G12+" },
+            { title: "Шины и сезон", q: "Комплект зимних шин и щётки стеклоочистителя" },
           ].map((cat) => (
             <button
               key={cat.title}
@@ -1713,8 +1740,17 @@ export function AiProcurementWorkbench({
                     </div>
                   </div>
                   <div className="rounded-lg border border-subtle bg-[#111C33] p-2.5">
-                    <div className="text-vin-muted">Необходимый инструмент</div>
-                    <div className="mt-1 flex flex-wrap gap-1">
+                    <div className="text-vin-muted">Шины OEM и АКБ</div>
+                    <div className="mt-0.5 font-semibold text-vin-text">
+                      {result.engineering_specs.oem_tire_sizes || "195/55 R16"}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-sky-300">
+                      АКБ: {result.engineering_specs.battery_spec || "60 А·ч L2"}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-subtle bg-[#111C33] p-2.5 sm:col-span-2 lg:col-span-4">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-vin-muted mr-1">Необходимый инструмент:</span>
                       {result.engineering_specs.required_tools.map((tool) => (
                         <span
                           key={tool}
@@ -1725,6 +1761,63 @@ export function AiProcurementWorkbench({
                       ))}
                     </div>
                   </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Feature 5: Engine TSB & Mileage Reglament Advisor */}
+            {result.mileage_advisor && result.mileage_advisor.checkpoints.length > 0 ? (
+              <div className="mt-4 rounded-xl border border-amber-400/30 bg-[#0A1120]/80 p-3.5 text-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold text-amber-200">
+                    <AlertTriangle className="h-4 w-4 text-amber-300" />
+                    <span>
+                      Карта регламента и «болячек» узла ({result.mileage_advisor.engine_label || result.decoded_vehicle.engine})
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                    Ориентир пробега: {result.mileage_advisor.reference_mileage_km.toLocaleString("ru-RU")} км
+                  </span>
+                </div>
+                <div className="grid gap-2.5 md:grid-cols-3 text-[11px]">
+                  {result.mileage_advisor.checkpoints.map((cp, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-col justify-between rounded-lg border border-subtle bg-[#111C33] p-2.5 space-y-2"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              cp.risk_level === "high"
+                                ? "bg-rose-500/20 text-rose-200"
+                                : "bg-amber-500/20 text-amber-200"
+                            }`}
+                          >
+                            {cp.interval}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 font-semibold text-vin-text">{cp.title}</div>
+                        <p className="mt-0.5 text-[10px] text-vin-muted">{cp.why}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const vehCode =
+                            result.decoded_vehicle.plate ||
+                            result.decoded_vehicle.vin ||
+                            result.decoded_vehicle.frame ||
+                            "";
+                          const nextQ = vehCode ? `${vehCode} · ${cp.quick_query}` : cp.quick_query;
+                          setQuery(nextQ);
+                          void submitQuery(nextQ);
+                        }}
+                        className="rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-1 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/20"
+                      >
+                        + Подобрать профилактику
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             ) : null}
@@ -2024,6 +2117,12 @@ export function AiProcurementWorkbench({
                         <ShieldCheck className="h-3 w-3" />
                         <span>✓ 100% Подойдёт · бесплатный обмен на подъёмнике</span>
                       </div>
+                      {cart.oes_advisor ? (
+                        <div className="mt-2 rounded-lg border border-sky-400/35 bg-sky-500/10 p-2 text-[10px] text-sky-100">
+                          <span className="font-bold text-sky-300">ИИ OEM vs OES: </span>
+                          {cart.oes_advisor.summary}
+                        </div>
+                      ) : null}
                     </div>
                     <span
                       className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold ${

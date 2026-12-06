@@ -1275,6 +1275,66 @@ async def handle_search_parts_catalog(args: Dict[str, Any]) -> Dict[str, Any]:
         if kw_hit or art_hit:
             matched.append(item)
 
+    # Dynamic seasonal Tire Kit & Battery (АКБ) matching from query + factory fitment specs
+    tire_size_m = re.search(r"\b(\d{3})\s*/\s*(\d{2})\s*[RР]\s*(\d{2}(?:\.5)?)\b", (args.get("query") or "").upper())
+    is_tire_req = bool(tire_size_m) or any(
+        kw in query for kw in ("шин", "резин", "шипов", "липучк", "покрышк", "колес")
+    )
+    akb_cap_m = re.search(r"\b(\d{2,3})\s*(?:ач|а·ч|ah)\b", query)
+    is_akb_req = bool(akb_cap_m) or any(
+        kw in query for kw in ("акб", "аккумулятор", "agm", "efb", "батаре", "не крутит стартер")
+    )
+
+    eng_meta = ENGINEERING_SPECS_DB.get(catalog_key) or ENGINEERING_SPECS_DB["Kia:Rio IV"]
+    dynamic_items: List[Dict[str, Any]] = []
+    if is_tire_req:
+        if tire_size_m:
+            size_str = "%s/%s R%s" % (tire_size_m.group(1), tire_size_m.group(2), tire_size_m.group(3))
+        else:
+            size_str = str(eng_meta.get("oem_tire_sizes") or "195/55 R16").split("·")[0].strip()
+        base_tire = 28000 if vehicle_type == "truck" else 6800
+        season_tag = "Зима / Шипы" if "зим" in query or "шипов" in query else ("Липучка" if "липуч" in query else "Сезон")
+        dynamic_items.append(
+            {
+                "key": "tires_kit",
+                "category": "tires_kit",
+                "name": "Комплект шин %s (%s, 4 шт.)" % (size_str, season_tag),
+                "oem_number": "TYRE-%s" % re.sub(r"[^A-Z0-9]", "", size_str),
+                "oem_brand": "VIN.AI Шинный хаб",
+                "weight_kg": 220.0 if vehicle_type == "truck" else 38.0,
+                "is_oversized": True,
+                "tiers": {
+                    "original": {"brand": "Michelin / Continental OEM", "article": "MCH-%s" % re.sub(r"[^0-9]", "", size_str)[:5], "base_price": int(round(base_tire * 4 * 1.45 / 100) * 100)},
+                    "optimum": {"brand": "Pirelli / Hankook / Ikon", "article": "HK-%s" % re.sub(r"[^0-9]", "", size_str)[:5], "base_price": base_tire * 4},
+                    "budget": {"brand": "Cordiant / Viatti / Sailun", "article": "VR-%s" % re.sub(r"[^0-9]", "", size_str)[:5], "base_price": int(round(base_tire * 4 * 0.68 / 100) * 100)},
+                    "contract": {"brand": "Сток тест-драйв (протектор 95%)", "article": "STK-TYRE-%s" % re.sub(r"[^0-9]", "", size_str)[:4], "base_price": int(round(base_tire * 4 * 0.56 / 100) * 100), "condition": "Остаток 95% · проверка на балансировочном стенде"},
+                },
+            }
+        )
+
+    if is_akb_req:
+        akb_spec_str = ("%s А·ч" % akb_cap_m.group(1)) if akb_cap_m else str(eng_meta.get("battery_spec") or "60 А·ч L2")
+        base_akb = 24000 if vehicle_type == "truck" else (16500 if "bmw" in catalog_key.lower() else 7900)
+        dynamic_items.append(
+            {
+                "key": "battery_akb",
+                "category": "battery_akb",
+                "name": "Аккумулятор (АКБ) %s" % akb_spec_str,
+                "oem_number": "AKB-%s" % re.sub(r"[^A-Z0-9]", "", akb_spec_str.upper())[:8],
+                "oem_brand": "VIN.AI Энергия",
+                "weight_kg": 96.0 if vehicle_type == "truck" else 16.5,
+                "is_oversized": vehicle_type == "truck",
+                "tiers": {
+                    "original": {"brand": "Varta Silver / OEM AGM", "article": "VRT-%s" % re.sub(r"[^0-9]", "", akb_spec_str)[:3], "base_price": int(round(base_akb * 1.48 / 100) * 100)},
+                    "optimum": {"brand": "Topla / Exide Premium", "article": "EXD-%s" % re.sub(r"[^0-9]", "", akb_spec_str)[:3], "base_price": base_akb},
+                    "budget": {"brand": "АКОМ +EFB / Тюмень Standard", "article": "AKM-%s" % re.sub(r"[^0-9]", "", akb_spec_str)[:3], "base_price": int(round(base_akb * 0.69 / 100) * 100)},
+                    "contract": {"brand": "Подменный дилерский сток (нагрузочная вилка ОК)", "article": "STK-AKB-%s" % re.sub(r"[^0-9]", "", akb_spec_str)[:3], "base_price": int(round(base_akb * 0.55 / 100) * 100), "condition": "Тест AGM/EFB 100% · Core Trade-In за старый АКБ"},
+                },
+            }
+        )
+
+    matched.extend(dynamic_items)
+
     # If user asked broadly (e.g. "ТО" or just sent STS photo), pick core maintenance pack
     if not matched:
         matched = candidates[:3]
@@ -1461,6 +1521,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "1.6 G4FG (123 л.с.)",
         "oil_capacity_l": 3.6,
         "oil_viscosity": "5W-30 API SP / ILSAC GF-6",
+        "oem_tire_sizes": "185/65 R15 · 195/55 R16",
+        "battery_spec": "60 А·ч · 540 А · обр. полярность (L2)",
         "canister_advice": "Хватит 1 канистры 4 л (останется 0.4 л на долив)",
         "drain_plug_torque_nm": "35–44 Н·м (с новой шайбой M14)",
         "wheel_torque_nm": "110–125 Н·м",
@@ -1471,6 +1533,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "3.0d B57D30 (249 л.с.)",
         "oil_capacity_l": 6.5,
         "oil_viscosity": "5W-30 / 0W-30 BMW Longlife-04",
+        "oem_tire_sizes": "275/45 R20 · 275/40 R21 / 315/35 R21",
+        "battery_spec": "95 А·ч · 850 А · AGM Start-Stop (L5)",
         "canister_advice": "Объём 6.5 л — к канистре 4 л или 5 л нужно добрать масло на долив",
         "drain_plug_torque_nm": "25 Н·м (новый болт пробки)",
         "wheel_torque_nm": "140 Н·м",
@@ -1481,6 +1545,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "2.0T JLH-4G20TDB (238 л.с.)",
         "oil_capacity_l": 5.7,
         "oil_viscosity": "0W-20 VCC RBS0-2AE",
+        "oem_tire_sizes": "235/50 R19 · 245/45 R20",
+        "battery_spec": "70 А·ч · 720 А · EFB/AGM",
         "canister_advice": "Объём 5.7 л — берите канистру 4 л + 2×1 л долива",
         "drain_plug_torque_nm": "38 Н·м (замена уплотнительного кольца)",
         "wheel_torque_nm": "140 Н·м",
@@ -1491,6 +1557,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "2.5 2AR-FE / A25A (181–200 л.с.)",
         "oil_capacity_l": 4.5,
         "oil_viscosity": "0W-20 / 5W-30 API SP",
+        "oem_tire_sizes": "215/55 R17 · 235/45 R18",
+        "battery_spec": "65 А·ч · 590 А · обр. D23L",
         "canister_advice": "Объём 4.5 л — к канистре 4 л рекомендуется +1 л на долив",
         "drain_plug_torque_nm": "40 Н·м (новая шайба OEM 90430-12031)",
         "wheel_torque_nm": "103 Н·м",
@@ -1501,6 +1569,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "1.8 2ZR-FXE Hybrid",
         "oil_capacity_l": 4.2,
         "oil_viscosity": "0W-20 Hybrid API SP / ILSAC GF-6",
+        "oem_tire_sizes": "195/65 R15 · 215/45 R17",
+        "battery_spec": "45 А·ч · S46B24R AGM (вспом. гибрид)",
         "canister_advice": "Объём 4.2 л — к канистре 4 л стоит добрать 1 л на долив",
         "drain_plug_torque_nm": "37 Н·м",
         "wheel_torque_nm": "103 Н·м",
@@ -1511,6 +1581,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "1.6 21129 (106 л.с.)",
         "oil_capacity_l": 4.4,
         "oil_viscosity": "5W-40 / 5W-30 API SN/SP",
+        "oem_tire_sizes": "195/55 R16 · 205/50 R17",
+        "battery_spec": "62 А·ч · 600 А · обр. (L2)",
         "canister_advice": "Объём 4.4 л — к канистре 4 л удобно взять +1 л долива",
         "drain_plug_torque_nm": "40–45 Н·м",
         "wheel_torque_nm": "105–115 Н·м",
@@ -1521,6 +1593,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "1.6 CWVA (110 л.с.)",
         "oil_capacity_l": 4.0,
         "oil_viscosity": "5W-40 VW 502.00 / 505.00",
+        "oem_tire_sizes": "185/60 R15 · 195/55 R16",
+        "battery_spec": "60 А·ч · 540 А · обр. (L2)",
         "canister_advice": "Хватит ровно 1 канистры 4 л (у CWVA допускается +0.5 л на долив к ТО)",
         "drain_plug_torque_nm": "30 Н·м",
         "wheel_torque_nm": "120 Н·м",
@@ -1531,6 +1605,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "MC13.48-50 (480 л.с., Euro-5)",
         "oil_capacity_l": 42.0,
         "oil_viscosity": "10W-40 ACEA E6/E7 / MAN M3477",
+        "oem_tire_sizes": "315/70 R22.5 (тягач) + 385/65 R22.5 (ось SAF)",
+        "battery_spec": "2 × 190 А·ч · 1250 А · Грузовые 24В",
         "canister_advice": "Картер тягача 42 л — фасовка бочка/канистры 2×20 л + 2×1 л",
         "drain_plug_torque_nm": "80 Н·м",
         "wheel_torque_nm": "600–650 Н·м (шпильки M22×1.5)",
@@ -1541,6 +1617,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "KAMAZ 910.12-450 (450 л.с.)",
         "oil_capacity_l": 40.0,
         "oil_viscosity": "10W-40 / 5W-30 API CK-4",
+        "oem_tire_sizes": "315/70 R22.5 (ведущая/рулевая ось)",
+        "battery_spec": "2 × 225 А·ч · 1300 А · Грузовые 24В",
         "canister_advice": "Картер 40 л — оптимально 2 канистры по 20 л",
         "drain_plug_torque_nm": "75 Н·м",
         "wheel_torque_nm": "600 Н·м",
@@ -1551,6 +1629,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "Cummins ISF 2.8 (149 л.с.)",
         "oil_capacity_l": 5.5,
         "oil_viscosity": "10W-40 / 5W-30 API CI-4 / CK-4",
+        "oem_tire_sizes": "185/75 R16C (усиленные C)",
+        "battery_spec": "75 А·ч · 680 А",
         "canister_advice": "Объём 5.5 л — к канистре 5 л требуется +1 л долива",
         "drain_plug_torque_nm": "45 Н·м",
         "wheel_torque_nm": "180–210 Н·м",
@@ -1561,6 +1641,8 @@ ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
         "engine_label": "599 cc Inline-4 (121 л.с.)",
         "oil_capacity_l": 2.9,
         "oil_viscosity": "10W-30 / 10W-40 JASO MA2",
+        "oem_tire_sizes": "120/70 ZR17 + 180/55 ZR17",
+        "battery_spec": "YTZ10S · 8.6 А·ч AGM Мото",
         "canister_advice": "Хватит 3 л мотомасла JASO MA2 (при смене фильтра)",
         "drain_plug_torque_nm": "30 Н·м (новая шайба)",
         "wheel_torque_nm": "Перед ось 59 Н·м / Зад гайка 113 Н·м",
@@ -1580,12 +1662,61 @@ def get_engineering_specs(brand: str, model: str, vehicle_type: str) -> Dict[str
         "engine_label": raw["engine_label"],
         "oil_capacity_l": oil_l,
         "oil_viscosity": raw["oil_viscosity"],
+        "oem_tire_sizes": raw.get("oem_tire_sizes", "195/55 R16"),
+        "battery_spec": raw.get("battery_spec", "60 А·ч · обр. L2"),
         "canister_advice": raw["canister_advice"],
         "needs_extra_liter": bool(oil_l > 4.0 and vehicle_type == "passenger"),
         "drain_plug_torque_nm": raw["drain_plug_torque_nm"],
         "wheel_torque_nm": raw["wheel_torque_nm"],
         "caliper_torque_nm": raw["caliper_torque_nm"],
         "required_tools": list(raw["required_tools"]),
+    }
+
+
+TSB_MILEAGE_ADVISOR_DB: Dict[str, List[Dict[str, str]]] = {
+    "Kia:Rio IV": [
+        {"title": "Свечи зажигания и контроль эндоскопом катализатора", "interval": "каждые 30–45 тыс. км", "risk_level": "high", "why": "Мотор G4FG чувствителен к пропускам на изношенных свечах (риск разрушения керамики катализатора).", "quick_query": "свечи зажигания и ТО"},
+        {"title": "Частичная замена масла АКПП 6AT (SP-IV)", "interval": "60 000 км", "risk_level": "medium", "why": "Продлевает ресурс гидроблока и фрикционов трансмиссии.", "quick_query": "комплект ТО и фильтры"},
+        {"title": "Стойки и втулки переднего стабилизатора", "interval": "50–70 тыс. км", "risk_level": "medium", "why": "Первое, что начинает стучать по неровным дорогам РФ.", "quick_query": "стойки стабилизатора передние"},
+    ],
+    "BMW:X5 G05 30d": [
+        {"title": "Чистка впуска / вихревых заслонок и клапан EGR", "interval": "60–90 тыс. км", "risk_level": "high", "why": "Для дизеля B57D30 критично не допускать нагара на впуске и перегрева.", "quick_query": "масляный и воздушный фильтр ТО"},
+        {"title": "Замена масла в АКПП ZF 8HP + раздатке xDrive + редукторах", "interval": "60–75 тыс. км", "risk_level": "high", "why": "Снимает рывки при старте и защищает пакеты фрикционов xDrive.", "quick_query": "комплект ТО фильтры"},
+        {"title": "Демпфер крутильных колебаний коленвала", "interval": "110–130 тыс. км", "risk_level": "medium", "why": "Профилактика обрыва ремня навесных агрегатов.", "quick_query": "передние диски и колодки"},
+    ],
+    "Geely:Monjaro": [
+        {"title": "Обслуживание муфты полного привода (Haldex / BorgWarner)", "interval": "40–60 тыс. км", "risk_level": "high", "why": "Промывка сетки насоса и свежее масло исключают отключение задней оси зимой.", "quick_query": "масло и фильтры ТО"},
+        {"title": "Свечи прямого впрыска 2.0T JLH-4G20TDB", "interval": "30–40 тыс. км", "risk_level": "medium", "why": "Турбомотор чувствителен к зазору электрода на российском топливе.", "quick_query": "свечи зажигания ТО"},
+        {"title": "Профилактика тормозных скоб и датчиков колодок", "interval": "45–60 тыс. км", "risk_level": "medium", "why": "Предотвращает подклинивание после зимних реагентов.", "quick_query": "передние тормозные колодки"},
+    ],
+    "SITRAK:C7H 4x2 (Тягач) + п/п SAF": [
+        {"title": "Замена патрона осушителя WABCO/Knorr до морозов", "interval": "каждые 60 тыс. км / осенью", "risk_level": "high", "why": "Исключает перемерзание кранов EBS и простой сцепки в рейсе.", "quick_query": "осушитель WABCO пневмосистема"},
+        {"title": "Ревизия суппортов и направляющих осей SAF BI9", "interval": "90–120 тыс. км", "risk_level": "high", "why": "Своевременная замена колодок спасает тормозной диск 430 мм.", "quick_query": "колодки SAF и пневморессоры"},
+        {"title": "Топливные фильтры-сепараторы MC13 Euro-5", "interval": "30–40 тыс. км", "risk_level": "medium", "why": "Защита форсунок Common Rail BOSCH.", "quick_query": "масло и фильтры ТО"},
+    ],
+}
+
+
+def get_mileage_advisor(brand: str, model: str, vehicle_type: str, message: str = "") -> Dict[str, Any]:
+    """Return engine TSB known-issue checkpoints calibrated around detected mileage."""
+    key = _catalog_key_for_vehicle(brand, model, vehicle_type)
+    low = (message or "").lower()
+    km = 180000 if vehicle_type == "truck" else (18000 if vehicle_type == "moto" else 60000)
+    m_to = re.search(r"то[\s\-]*(\d{2,3})000", low) or re.search(r"\b(\d{2,3})\s*(?:000|тыс)", low)
+    if m_to:
+        val = int(m_to.group(1))
+        km = val * 1000 if val < 1000 else val
+    checkpoints = TSB_MILEAGE_ADVISOR_DB.get(key) or [
+        {"title": "Плановая замена масла ДВС + фильтры (воздушный/салона)", "interval": "7 500–10 000 км", "risk_level": "medium", "why": "Базовая защита поршневой группы и турбины в городском цикле.", "quick_query": "комплект ТО масло и фильтры"},
+        {"title": "Проверка тормозных дисков, колодок и смазка направляющих", "interval": "30–45 тыс. км", "risk_level": "high", "why": "Исключает перегрев и перекос колодки после зимы.", "quick_query": "передние диски и колодки"},
+        {"title": "Диагностика АКБ под нагрузкой и свечей зажигания", "interval": "40–60 тыс. км", "risk_level": "medium", "why": "Гарантированный пуск в −25°C и отсутствие пропусков воспламенения.", "quick_query": "аккумулятор и свечи зажигания"},
+    ]
+    eng_raw = ENGINEERING_SPECS_DB.get(key) or ENGINEERING_SPECS_DB["Kia:Rio IV"]
+    return {
+        "vehicle_key": key,
+        "engine_label": eng_raw["engine_label"],
+        "reference_mileage_km": km,
+        "checkpoints": checkpoints,
     }
 
 

@@ -856,7 +856,73 @@ class DatabaseManager:
             row.pop("markup_percent", None)
             row.pop("sto_profit_rub", None)
             row.pop("unified_user_id", None)
+            for it in row.get("items") or []:
+                if isinstance(it, dict):
+                    it.pop("wholesale_unit_rub", None)
         return row
+
+    async def update_sto_payment_link_recalc(
+        self, link_id: str, order_id: str, data: Dict[str, Any], payment_result: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        now = _now_iso()
+        new_pay_id = str(payment_result["payment_id"])
+        new_status = str(payment_result.get("status") or "pending")
+        new_total = int(data["client_total_rub"])
+
+        await self.execute(
+            """
+            INSERT INTO payments (
+                payment_id, order_id, idempotence_key, amount_rub, payment_method,
+                status, confirmation_url, sbp_qr_data, receipt_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(payment_id) DO NOTHING
+            """,
+            (
+                new_pay_id,
+                order_id,
+                payment_result.get("idempotence_key") or ("recalc-%s" % uuid.uuid4().hex[:8]),
+                new_total,
+                "sbp",
+                new_status,
+                payment_result.get("confirmation_url"),
+                payment_result.get("sbp_qr_data"),
+                json.dumps(payment_result.get("receipt_54fz") or {}, ensure_ascii=False),
+                now,
+                now,
+            ),
+        )
+        await self.execute(
+            "UPDATE orders SET items_json = ?, total_rub = ?, payment_id = ?, payment_status = ?, updated_at = ? WHERE id = ?",
+            (
+                json.dumps(data["active_items"], ensure_ascii=False),
+                new_total,
+                new_pay_id,
+                new_status,
+                now,
+                order_id,
+            ),
+        )
+        await self.execute(
+            """
+            UPDATE sto_payment_links
+            SET payment_id = ?, wholesale_amount_rub = ?, sto_profit_rub = ?, client_total_rub = ?,
+                public_items_json = ?, sbp_qr_data = ?, installments_per_part_rub = ?, status = ?, updated_at = ?
+            WHERE link_id = ?
+            """,
+            (
+                new_pay_id,
+                int(data["wholesale_amount_rub"]),
+                int(data["sto_profit_rub"]),
+                new_total,
+                json.dumps(data["public_items"], ensure_ascii=False),
+                payment_result.get("sbp_qr_data"),
+                int(round(new_total / 4.0)),
+                new_status,
+                now,
+                link_id,
+            ),
+        )
+        return await self.get_sto_payment_link(link_id, public_only=True)
 
     async def list_sto_payment_links(self, unified_user_id: str) -> List[Dict[str, Any]]:
         rows = await self.fetch_all(

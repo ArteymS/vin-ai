@@ -7,8 +7,11 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileText,
   Link2,
   Loader2,
+  MessageCircle,
+  Send,
   X,
 } from "lucide-react";
 import type { CartBundle, DecodedVehicle } from "@/lib/types";
@@ -264,7 +267,13 @@ export function StoClientLinkModal({ cart, vehicle, city, onClose }: StoClientLi
                 <code className="flex-1 truncate font-mono text-sky-300">{created.publicPath}</code>
                 <button
                   type="button"
-                  onClick={() => handleCopy(created.publicUrl)}
+                  onClick={() =>
+                    handleCopy(
+                      typeof window !== "undefined"
+                        ? `${window.location.origin}${created.publicPath}`
+                        : created.publicUrl
+                    )
+                  }
                   className="inline-flex items-center gap-1 rounded bg-[#162442] px-2 py-1 text-[11px] text-vin-text"
                 >
                   {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
@@ -273,13 +282,78 @@ export function StoClientLinkModal({ cart, vehicle, city, onClose }: StoClientLi
               </div>
             </div>
 
+            {(() => {
+              const fullShareUrl =
+                typeof window !== "undefined"
+                  ? `${window.location.origin}${created.publicPath}`
+                  : created.publicUrl;
+              const shareText = `Здравствуйте, ${clientName}! По ${vehicleLabel} готовы акт осмотра (DVI) и смета от ${stoName}. Сумма: ${created.clientTotalRub.toLocaleString(
+                "ru-RU"
+              )} ₽ (доступна оплата СБП и По частям 0%). Согласовать и оплатить:`;
+              return (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-vin-muted">
+                    Отправить клиенту в 1 клик или скачать смету
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleCopy(`${shareText} ${fullShareUrl}`);
+                        if (typeof navigator !== "undefined" && navigator.share) {
+                          void navigator.share({ title: `Смета ${stoName}`, text: shareText, url: fullShareUrl }).catch(() => {});
+                        } else if (typeof window !== "undefined") {
+                          window.open("https://max.ru/se14862059_1_bot", "_blank", "noopener,noreferrer");
+                        }
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-violet-400/40 bg-violet-500/15 px-2.5 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-500/25"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>MAX</span>
+                    </button>
+                    <a
+                      href={`https://t.me/share/url?url=${encodeURIComponent(
+                        fullShareUrl
+                      )}&text=${encodeURIComponent(shareText)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-sky-400/40 bg-sky-500/15 px-2.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>Telegram</span>
+                    </a>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(`${shareText} ${fullShareUrl}`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                    <a
+                      href={`/api/v1/payments/sto-client-link/${encodeURIComponent(
+                        created.linkId
+                      )}/estimate-pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-subtle bg-[#0A1120] px-2.5 py-2 text-xs font-semibold text-vin-text hover:border-sky-400/50"
+                    >
+                      <FileText className="h-3.5 w-3.5 text-sky-300" />
+                      <span>Смета PDF</span>
+                    </a>
+                  </div>
+                </div>
+              );
+            })()}
+
             <Link
               href={created.publicPath}
               target="_blank"
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-vin-success px-4 py-2.5 text-sm font-semibold text-slate-950"
             >
               <ExternalLink className="h-4 w-4" />
-              <span>Открыть страницу оплаты глазами клиента</span>
+              <span>Открыть страницу оплаты и DVI глазами клиента</span>
             </Link>
           </div>
         )}
