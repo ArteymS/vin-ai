@@ -412,13 +412,18 @@ def _deterministic_intent_plan(message: str, context: Dict[str, Any]) -> Dict[st
         ]
         reasoning = "Запрос на подбор запчастей: выполняем дешифровку авто, проценку складов, автозамену дефицита и расчёт 4 корзин с НДС 5%."
 
+    from mcp_servers.catalog_mcp import extract_rf_plate_from_text, extract_vin_or_frame_from_text
+
+    extracted_vin = context.get("vin_or_frame") or extract_vin_or_frame_from_text(message or "")
+    extracted_plate = context.get("plate_number") or extract_rf_plate_from_text(message or "")
+
     return {
         "intent": intent,
         "extracted_vehicle": {
             "brand": None,
             "model": None,
-            "vin": context.get("vin_or_frame"),
-            "plate": context.get("plate_number"),
+            "vin": extracted_vin,
+            "plate": extracted_plate,
         },
         "extracted_parts": [],
         "payment_filters": {

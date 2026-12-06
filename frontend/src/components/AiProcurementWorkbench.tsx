@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bike,
@@ -16,10 +16,10 @@ import {
   Info,
   Link2,
   Loader2,
+  MapPin,
   Mic,
   MicOff,
   PackagePlus,
-  Search,
   Send,
   ShieldCheck,
   ShoppingBag,
@@ -27,6 +27,7 @@ import {
   Sparkles,
   Truck,
   User,
+  X,
   Zap,
 } from "lucide-react";
 import { useStoreCart } from "@/lib/store-cart";
@@ -58,33 +59,209 @@ interface AiProcurementWorkbenchProps {
 }
 
 const ATTACHMENT_OPTIONS: Array<{ value: AttachmentType; label: string; sampleOcr: string }> = [
+  { value: "part_photo", label: "Фото запчасти", sampleOcr: "Фото запчасти: передние тормозные колодки" },
   { value: "sts_photo", label: "Фото СТС", sampleOcr: "СТС 77 45 918234 | KIA RIO | VIN Z94K241BAKR148920" },
   { value: "pts_photo", label: "Фото ПТС", sampleOcr: "ПТС 66 44 902114 | SITRAK C7H | VIN LZZ5CLVB8PN109842 | MC13.48-50" },
   { value: "vin_plate", label: "Табличка VIN/Frame", sampleOcr: "Шильдик Frame ZVW30-1245890 / VIN WBACR61090LJ98231" },
-  { value: "part_photo", label: "Фото детали", sampleOcr: "Фото изношенного тормозного диска и датчика износа" },
   { value: "sto_order_photo", label: "Заказ-наряд СТО", sampleOcr: "Заказ-наряд #4092 | BMW X5 G05 | VIN WBACR61090LJ98231 | Замена дисков и колодок" },
 ];
 
 const CHIPS_BY_SEGMENT: Record<VehicleType, string[]> = {
   passenger: [
-    "ТО-60000 Kia Rio IV + колодки",
-    "BMW X5 G05 диски и колодки срочно",
-    "Toyota Prius ZVW30-1245890 расходники",
+    "К412МР799 ТО-60000 + передние колодки",
+    "WBACR61090LJ98231 диски и колодки срочно для СТО",
+    "ZVW30-1245890 расходники гибрид",
   ],
   truck: [
-    "SITRAK C7H осушитель WABCO + колодки SAF на 3 сцепки",
-    "КАМАЗ-54901 К5 пневмосистема и ТО",
+    "Т904ОА196 SITRAK C7H осушитель WABCO + колодки SAF на 3 сцепки в Екатеринбурге",
+    "КАМАЗ-54901 К5 пневмосистема и ТО срочно для СТО",
     "ГАЗель Next Cummins ISF 2.8 фильтры и колодки",
   ],
   lcv: [
-    "ГАЗель Next Cummins ISF 2.8 фильтры и сепаратор",
-    "ГАЗель Next передние колодки для доставки",
+    "Р280ГН152 ГАЗель Next Cummins ISF 2.8 фильтры и сепаратор",
+    "ГАЗель Next передние колодки срочно",
   ],
   moto: [
-    "Honda CBR600RR передние колодки и цепь 525",
-    "Подготовка к сезону BMW R1250GS фильтры",
+    "6004АВ77 Honda CBR600RR передние колодки и цепь 525",
+    "WB10J9105MZ778810 подготовка к сезону BMW R1250GS фильтры",
   ],
 };
+
+const CYR_TO_LAT_VIN: Record<string, string> = {
+  А: "A",
+  В: "B",
+  Е: "E",
+  К: "K",
+  М: "M",
+  Н: "H",
+  Р: "P",
+  С: "C",
+  Т: "T",
+  У: "Y",
+  Х: "X",
+};
+
+const LAT_TO_CYR_PLATE: Record<string, string> = {
+  A: "А",
+  B: "В",
+  E: "Е",
+  K: "К",
+  M: "М",
+  H: "Н",
+  O: "О",
+  P: "Р",
+  C: "С",
+  T: "Т",
+  Y: "У",
+  X: "Х",
+};
+
+const OMNIBOX_CITY_PATTERNS: Array<{ rx: RegExp; slug: string; label: string }> = [
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])(санкт-петербург[а-яё]*|петербург[а-яё]*|спб|питер[а-яё]*)(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "spb", label: "Санкт-Петербург" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])(екатеринбург[а-яё]*|екб)(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "ekaterinburg", label: "Екатеринбург" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])(новосибирск[а-яё]*|нск)(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "novosibirsk", label: "Новосибирск" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])казан[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "kazan", label: "Казань" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])краснодар[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "krasnodar", label: "Краснодар" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])нижн[а-яё]+\s+новгород[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "nizhny-novgorod", label: "Нижний Новгород" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])самар[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "samara", label: "Самара" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])владивосток[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "vladivostok", label: "Владивосток" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])челябинск[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "chelyabinsk", label: "Челябинск" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])ростов[а-яё-]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "rostov-na-donu", label: "Ростов-на-Дону" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])красноярск[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "krasnoyarsk", label: "Красноярск" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])уф[аеу](?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "ufa", label: "Уфа" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])воронеж[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "voronezh", label: "Воронеж" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])перм[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "perm", label: "Пермь" },
+  { rx: /(?:^|[^A-Za-zА-Яа-яЁё0-9])тюмен[а-яё]*(?=$|[^A-Za-zА-Яа-яЁё0-9])/i, slug: "tyumen", label: "Тюмень" },
+];
+
+interface ParsedOmnibox {
+  vin: string | null;
+  frame: string | null;
+  plate: string | null;
+  articles: string[];
+  urgent: boolean;
+  b2b: boolean;
+  quantity: number | null;
+  citySlug: string | null;
+  cityLabel: string | null;
+  detectedSegment: VehicleType | null;
+}
+
+function normalizePlateText(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[\s\-_]+/g, "")
+    .replace(/RUS/g, "")
+    .replace(/[ABEKMHOPCTYX]/g, (ch) => LAT_TO_CYR_PLATE[ch] || ch);
+}
+
+function parseOmniboxInput(raw: string): ParsedOmnibox {
+  const text = (raw || "").trim();
+  const upper = text.toUpperCase();
+
+  let vin: string | null = null;
+  const vinMatches = upper.matchAll(/(?:^|[^A-ZА-ЯЁ0-9])([A-HJ-NPR-ZАВЕКМНРСТУХ0-9]{17})(?=$|[^A-ZА-ЯЁ0-9])/g);
+  for (const m of vinMatches) {
+    const candidate = m[1].replace(/[АВЕКМНРСТУХ]/g, (ch) => CYR_TO_LAT_VIN[ch] || ch);
+    if (/^[A-HJ-NPR-Z0-9]{17}$/.test(candidate) && /\d/.test(candidate)) {
+      vin = candidate;
+      break;
+    }
+  }
+
+  let frame: string | null = null;
+  const frameMatch = upper.match(/(?:^|[^A-ZА-ЯЁ0-9])([A-Z]{2,5}[0-9]{1,3}-[0-9]{5,8})(?=$|[^A-ZА-ЯЁ0-9])/);
+  if (frameMatch) {
+    frame = frameMatch[1];
+  }
+
+  let plate: string | null = null;
+  const platePatterns = [
+    /(?:^|[^A-ZА-ЯЁ0-9])([АВЕКМНОРСТУХABEKMHOPCTYX][\s\-]*\d{3}[\s\-]*[АВЕКМНОРСТУХABEKMHOPCTYX]{2}[\s\-]*\d{2,3})(?=$|[^A-ZА-ЯЁ0-9])/i,
+    /(?:^|[^A-ZА-ЯЁ0-9])(\d{4}[\s\-]*[АВЕКМНОРСТУХABEKMHOPCTYX]{2}[\s\-]*\d{2,3})(?=$|[^A-ZА-ЯЁ0-9])/i,
+    /(?:^|[^A-ZА-ЯЁ0-9])([АВЕКМНОРСТУХABEKMHOPCTYX]{2}[\s\-]*\d{4}[\s\-]*\d{2,3})(?=$|[^A-ZА-ЯЁ0-9])/i,
+  ];
+  for (const rx of platePatterns) {
+    const pm = text.match(rx);
+    if (pm) {
+      const norm = normalizePlateText(pm[1]);
+      if (
+        /^[АВЕКМНОРСТУХ]\d{3}[АВЕКМНОРСТУХ]{2}\d{2,3}$/.test(norm) ||
+        /^\d{4}[АВЕКМНОРСТУХ]{2}\d{2,3}$/.test(norm) ||
+        /^[АВЕКМНОРСТУХ]{2}\d{4}\d{2,3}$/.test(norm)
+      ) {
+        plate = norm;
+        break;
+      }
+    }
+  }
+
+  const articles: string[] = [];
+  const rawTokens = upper.split(/[\s,;:|()\[\]]+/).filter(Boolean);
+  for (const tok of rawTokens) {
+    const cleaned = tok.replace(/^[«"'`]+|[»"'`.!,?]+$/g, "");
+    if (cleaned.length < 5 || !/\d/.test(cleaned)) continue;
+    if (vin && cleaned.replace(/[АВЕКМНРСТУХ]/g, (c) => CYR_TO_LAT_VIN[c] || c) === vin) continue;
+    if (frame && cleaned === frame) continue;
+    if (plate && normalizePlateText(cleaned) === plate) continue;
+    if (/^\d{1,2}W-\d{2}$/i.test(cleaned)) continue;
+    if (/^(?:ТО|TO)-?\d+$/i.test(cleaned)) continue;
+    const isCode =
+      (/[-/.]/.test(cleaned) && /[A-Z0-9]{2,}/.test(cleaned)) ||
+      (/[A-Z]/.test(cleaned) && /\d/.test(cleaned) && /^[A-Z0-9\-/.]{5,24}$/.test(cleaned)) ||
+      /^\d{7,13}$/.test(cleaned);
+    if (isCode && !articles.includes(cleaned)) {
+      articles.push(cleaned);
+    }
+  }
+
+  const urgent = /(срочн|подъемник|подъёмник|экспресс|до\s*[23]\s*ч|в\s+рейс)/i.test(text);
+  const b2b = /(для\s+сто|режим\s+сто|автосервис|заказ-наряд|с\s+ндс|безнал|оптом|инн\s*\d{10,12}|b2b)/i.test(
+    text
+  );
+
+  let quantity: number | null = null;
+  const qtyMatch =
+    text.match(
+      /(?:^|[^A-Za-zА-Яа-яЁё0-9])(\d{1,2})\s*(?:шт|штук|компл[а-яё]*|сцепк[а-яё]*|тягач[а-яё]*|машин[а-яё]*|автопарк[а-яё]*|оси|осей)(?=$|[^A-Za-zА-Яа-яЁё0-9])/i
+    ) || text.match(/(?:^|\s)[xх]\s*(\d{1,2})(?=$|[^A-Za-zА-Яа-яЁё0-9])/i);
+  if (qtyMatch) {
+    const q = parseInt(qtyMatch[1], 10);
+    if (q >= 2 && q <= 50) quantity = q;
+  }
+
+  let citySlug: string | null = null;
+  let cityLabel: string | null = null;
+  for (const c of OMNIBOX_CITY_PATTERNS) {
+    if (c.rx.test(text)) {
+      citySlug = c.slug;
+      cityLabel = c.label;
+      break;
+    }
+  }
+
+  let detectedSegment: VehicleType | null = null;
+  if (/(sitrak|howo|камаз|kamaz|тягач|полуприцеп|saf\b|shacman)/i.test(text)) {
+    detectedSegment = "truck";
+  } else if (/(газель|gazelle)/i.test(text)) {
+    detectedSegment = "lcv";
+  } else if (/(мото|cbr\d*|yamaha|r1250|kawasaki)/i.test(text)) {
+    detectedSegment = "moto";
+  }
+
+  return {
+    vin,
+    frame,
+    plate,
+    articles,
+    urgent,
+    b2b,
+    quantity,
+    citySlug,
+    cityLabel,
+    detectedSegment,
+  };
+}
 
 export function AiProcurementWorkbench({
   initialCity = "moskva",
@@ -98,18 +275,23 @@ export function AiProcurementWorkbench({
   const [vehicleType, setVehicleType] = useState<VehicleType>(initialVehicleType);
   const [profileType, setProfileType] = useState<ProfileType>(initialProfileType);
   const [city] = useState(initialCity);
-  const [identifierMode, setIdentifierMode] = useState<"vin" | "plate">("vin");
-  const [vinInput, setVinInput] = useState(initialVin);
-  const [plateInput, setPlateInput] = useState("");
   const [platePreview, setPlatePreview] = useState<DecodedVehicle | null>(null);
-  const [query, setQuery] = useState(initialQuery);
+  const [plateLookupLoading, setPlateLookupLoading] = useState(false);
+  const [query, setQuery] = useState(() => [initialVin, initialQuery].filter(Boolean).join(" ").trim());
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [attachmentType, setAttachmentType] = useState<AttachmentType>("text");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
+  const [needsVehiclePrompt, setNeedsVehiclePrompt] = useState(false);
+  const [allowPartPhotoWithoutVehicle, setAllowPartPhotoWithoutVehicle] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrResult, setOcrResult] = useState<{
     ocr_source: string;
     extracted_text: string;
     note: string;
+    detected_part_name?: string | null;
+    detected_articles?: string[];
+    requires_vehicle_id?: boolean;
   } | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -125,6 +307,7 @@ export function AiProcurementWorkbench({
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [quickViewItem, setQuickViewItem] = useState<StoreCartItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const {
     addItem,
     addBundle,
@@ -136,14 +319,57 @@ export function AiProcurementWorkbench({
     setActiveVehicle,
   } = useStoreCart();
 
+  const parsed = useMemo(() => parseOmniboxInput(query), [query]);
+
+  useEffect(() => {
+    if (parsed.vin || parsed.frame || parsed.plate) {
+      setNeedsVehiclePrompt(false);
+    }
+  }, [parsed.vin, parsed.frame, parsed.plate]);
+
   useEffect(() => {
     if (autoRunDemo) {
-      runDemoScenario(autoRunDemo);
+      void runDemoScenario(autoRunDemo);
     } else if (initialQuery || initialVin) {
-      submitQuery(initialQuery || "Подберите комплект ТО и тормозные колодки", initialVin);
+      const combined = [initialVin, initialQuery].filter(Boolean).join(" ").trim();
+      void submitQuery(combined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const detectedPlate = parsed.plate;
+    if (!detectedPlate || parsed.vin || parsed.frame) {
+      setPlatePreview(null);
+      setPlateLookupLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setPlateLookupLoading(true);
+      try {
+        const res = await fetch(
+          `/api/v1/agent/plate-lookup?plate=${encodeURIComponent(detectedPlate)}&vehicle_type=${
+            parsed.detectedSegment || vehicleType
+          }`
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data.vehicle) {
+          setPlatePreview(data.vehicle as DecodedVehicle);
+        }
+      } catch {
+        // Silently ignore transient live plate preview errors
+      } finally {
+        if (!cancelled) setPlateLookupLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [parsed.plate, parsed.vin, parsed.frame, parsed.detectedSegment, vehicleType]);
 
   async function runDemoScenario(scenarioId: string) {
     setLoading(true);
@@ -164,8 +390,19 @@ export function AiProcurementWorkbench({
       if (data.carts?.[0]?.profile_type) {
         setProfileType(data.carts[0].profile_type);
       }
-      if (!data.payment_analytics) {
-        setVinInput(data.decoded_vehicle?.vin || data.decoded_vehicle?.frame || "");
+      const demoLabels: Record<string, string> = {
+        b2c_sts_kia_rio: "ТО-60000 и передние колодки (фото СТС)",
+        b2b_sto_urgent_bmw: "передние диски и колодки срочно для СТО",
+        truck_fleet_sitrak_saf: "осушители WABCO и колодки SAF на 3 сцепки в Екатеринбурге",
+        yookassa_mcp_finops:
+          "Проанализируй все платежи и возвраты в ЮKassa за месяц и найди неоплаченные заказы",
+      };
+      if (data.payment_analytics) {
+        setQuery(demoLabels[scenarioId] || demoLabels.yookassa_mcp_finops);
+      } else {
+        const vehicleCode = data.decoded_vehicle?.vin || data.decoded_vehicle?.frame || "";
+        const hint = demoLabels[scenarioId] || "";
+        setQuery([vehicleCode, hint].filter(Boolean).join(" · "));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка запуска сценария");
@@ -174,32 +411,20 @@ export function AiProcurementWorkbench({
     }
   }
 
-  async function handlePlateLookup(plateOverride?: string) {
-    const targetPlate = (plateOverride ?? plateInput).trim();
-    if (!targetPlate) return;
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/v1/agent/plate-lookup?plate=${encodeURIComponent(targetPlate)}&vehicle_type=${vehicleType}`
-      );
-      if (!res.ok) throw new Error("Не удалось распознать госномер");
-      const data = await res.json();
-      const v: DecodedVehicle = data.vehicle;
-      setPlatePreview(v);
-      if (v.vin || v.frame) setVinInput(v.vin || v.frame || "");
-      if (v.vehicle_type) setVehicleType(v.vehicle_type);
-      if (!query.trim()) {
-        setQuery(`Плановое ТО и колодки для ${v.brand} ${v.model}`);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Ошибка поиска по госномеру");
-    }
-  }
-
-  async function handleFileSelected(file: File | null) {
+  async function handleFileSelected(file: File | null, forcedType?: AttachmentType) {
     setSelectedFile(file);
     setOcrResult(null);
-    if (!file) return;
+    setNeedsVehiclePrompt(false);
+    setAllowPartPhotoWithoutVehicle(false);
+    if (!file) {
+      setFilePreviewUrl(null);
+      return;
+    }
+    const effectiveAttachment =
+      forcedType || (attachmentType === "text" ? "sts_photo" : attachmentType);
+    if (forcedType || attachmentType === "text") {
+      setAttachmentType(effectiveAttachment);
+    }
     setOcrLoading(true);
     setError(null);
     try {
@@ -209,6 +434,11 @@ export function AiProcurementWorkbench({
         reader.onerror = () => reject(new Error("Ошибка чтения файла"));
         reader.readAsDataURL(file);
       });
+      if (dataUrl.startsWith("data:image/")) {
+        setFilePreviewUrl(dataUrl);
+      } else {
+        setFilePreviewUrl(null);
+      }
       const res = await fetch("/api/v1/agent/ocr-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -216,7 +446,7 @@ export function AiProcurementWorkbench({
           filename: file.name,
           mime_type: file.type || "image/jpeg",
           image_base64: dataUrl,
-          attachment_type: attachmentType === "text" ? "sts_photo" : attachmentType,
+          attachment_type: effectiveAttachment,
         }),
       });
       if (res.ok) {
@@ -225,30 +455,102 @@ export function AiProcurementWorkbench({
           ocr_source: ocr.ocr_source,
           extracted_text: ocr.extracted_text,
           note: ocr.note,
+          detected_part_name: ocr.detected_part_name || null,
+          detected_articles: Array.isArray(ocr.detected_articles) ? ocr.detected_articles : [],
+          requires_vehicle_id: Boolean(ocr.requires_vehicle_id),
         });
-        if (ocr.detected_vin || ocr.detected_frame) {
-          setIdentifierMode("vin");
-          setVinInput(ocr.detected_vin || ocr.detected_frame || "");
-        } else if (ocr.detected_plate) {
-          setIdentifierMode("plate");
-          setPlateInput(ocr.detected_plate);
-        }
-        if (!query.trim()) {
-          setQuery(`Подобрать запчасти по документу: ${ocr.extracted_text.slice(0, 80)}`);
+        const detectedId = ocr.detected_vin || ocr.detected_frame || ocr.detected_plate || "";
+        const detectedPart = ocr.detected_part_name || "";
+        const detectedArt =
+          Array.isArray(ocr.detected_articles) && ocr.detected_articles.length > 0
+            ? String(ocr.detected_articles[0])
+            : "";
+
+        if (effectiveAttachment === "part_photo") {
+          const partHint = [detectedPart, detectedArt].filter(Boolean).join(" ");
+          setQuery((prev) => {
+            let next = prev.trim();
+            if (detectedId && !next.toUpperCase().includes(String(detectedId).toUpperCase())) {
+              next = next ? `${detectedId} · ${next}` : detectedId;
+            }
+            if (partHint && !next.toLowerCase().includes(partHint.toLowerCase())) {
+              next = next ? `${next} · ${partHint}` : partHint;
+            }
+            return next || `Подобрать по фото детали (${file.name})`;
+          });
+          if (!detectedId) {
+            window.setTimeout(() => textareaRef.current?.focus(), 60);
+          }
+        } else {
+          setQuery((prev) => {
+            const base = prev.trim();
+            if (detectedId && !base.toUpperCase().includes(String(detectedId).toUpperCase())) {
+              return base
+                ? `${detectedId} · ${base}`
+                : `${detectedId} · подобрать запчасти (${file.name})`;
+            }
+            return base || `Подобрать запчасти по документу: ${ocr.extracted_text.slice(0, 80)}`;
+          });
         }
       }
     } catch {
-      if (!query.trim()) {
-        setQuery(`Распознать ${file.name} и подобрать запчасти`);
-      }
+      setQuery((prev) => prev.trim() || `Распознать ${file.name} и подобрать запчасти`);
     } finally {
       setOcrLoading(false);
     }
   }
 
-  async function submitQuery(customQuery?: string, customVin?: string) {
+  async function submitQuery(
+    customQuery?: string,
+    customVin?: string,
+    bypassVehicleCheck = false
+  ) {
     const finalMessage = (customQuery ?? query).trim();
-    if (!finalMessage && !selectedFile && !vinInput.trim() && !plateInput.trim()) return;
+    if (!finalMessage && !selectedFile && !(customVin ?? "").trim()) return;
+
+    const liveParsed = parseOmniboxInput(finalMessage);
+    const hasVehicleOrCode = Boolean(
+      customVin ||
+        liveParsed.vin ||
+        liveParsed.frame ||
+        liveParsed.plate ||
+        liveParsed.articles.length > 0 ||
+        (ocrResult?.detected_articles && ocrResult.detected_articles.length > 0)
+    );
+    if (
+      selectedFile &&
+      attachmentType === "part_photo" &&
+      !bypassVehicleCheck &&
+      !allowPartPhotoWithoutVehicle &&
+      !hasVehicleOrCode
+    ) {
+      setNeedsVehiclePrompt(true);
+      textareaRef.current?.focus();
+      return;
+    }
+
+    setNeedsVehiclePrompt(false);
+    const effectiveSegment = liveParsed.detectedSegment || vehicleType;
+    const effectiveProfile: ProfileType = liveParsed.b2b ? "b2b" : profileType;
+    const effectiveCity = liveParsed.citySlug || city;
+    const effectiveUrgency =
+      liveParsed.urgent || effectiveProfile === "b2b" ? "urgent" : "standard";
+    const effectiveQty =
+      liveParsed.quantity || (effectiveSegment === "truck" && finalMessage.includes("3") ? 3 : 1);
+
+    if (liveParsed.detectedSegment && liveParsed.detectedSegment !== vehicleType) {
+      setVehicleType(liveParsed.detectedSegment);
+    }
+    if (liveParsed.b2b && profileType !== "b2b") {
+      setProfileType("b2b");
+    }
+
+    const resolvedVinOrFrame = (
+      customVin ||
+      liveParsed.vin ||
+      liveParsed.frame ||
+      (!liveParsed.plate ? "" : platePreview?.vin || platePreview?.frame || "")
+    ).trim();
 
     setLoading(true);
     setError(null);
@@ -261,20 +563,24 @@ export function AiProcurementWorkbench({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: finalMessage || "Подберите детали по документу",
-          vehicle_type: vehicleType,
-          profile_type: profileType,
-          city,
-          vin_or_frame: identifierMode === "vin" ? (customVin ?? vinInput).trim() || undefined : undefined,
-          plate_number: identifierMode === "plate" ? plateInput.trim() || undefined : undefined,
-          attachment_type: selectedFile ? (attachmentType === "text" ? "sts_photo" : attachmentType) : attachmentType,
+          vehicle_type: effectiveSegment,
+          profile_type: effectiveProfile,
+          city: effectiveCity,
+          vin_or_frame: resolvedVinOrFrame || undefined,
+          plate_number: !resolvedVinOrFrame && liveParsed.plate ? liveParsed.plate : undefined,
+          attachment_type: selectedFile
+            ? attachmentType === "text"
+              ? "sts_photo"
+              : attachmentType
+            : attachmentType,
           attachment_text: ocrResult?.extracted_text
             ? ocrResult.extracted_text
             : selectedFile
             ? `${selectedFile.name} · ${attachmentMeta?.sampleOcr || finalMessage}`
             : attachmentMeta?.sampleOcr,
           attachment_filename: selectedFile?.name,
-          urgency: profileType === "b2b" ? "urgent" : "standard",
-          quantity: vehicleType === "truck" && finalMessage.includes("3") ? 3 : 1,
+          urgency: effectiveUrgency,
+          quantity: effectiveQty,
           channel: "web",
         }),
       });
@@ -308,13 +614,19 @@ export function AiProcurementWorkbench({
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRec) {
-      const demoVoice =
+      const demoVoiceSuffix =
         vehicleType === "truck"
-          ? "Нужен осушитель воздуха и колодки на полуприцеп SAF срочно в рейс"
+          ? "Т904ОА196 осушитель WABCO и колодки SAF на 3 сцепки срочно в рейс"
           : vehicleType === "moto"
-          ? "Подбери передние колодки и цепь 525 на Honda CBR600RR"
-          : "Нужны передние тормозные диски и колодки срочно к подъёмнику";
-      setQuery(demoVoice);
+          ? "6004АВ77 передние колодки и цепь 525 на Honda CBR600RR"
+          : "А777ОР777 передние тормозные диски и колодки срочно для СТО";
+      setQuery((prev) => {
+        const clean = prev.trim();
+        if (!clean) return demoVoiceSuffix;
+        return clean.includes("срочно")
+          ? clean
+          : `${clean} · нужны передние диски и колодки срочно для СТО`;
+      });
       setAttachmentType("voice");
       return;
     }
@@ -330,8 +642,10 @@ export function AiProcurementWorkbench({
     setIsRecording(true);
     setAttachmentType("voice");
     recognition.onresult = (event: SpeechRecEvent) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || "";
-      if (transcript) setQuery(transcript);
+      const transcript = (event.results?.[0]?.[0]?.transcript || "").trim();
+      if (transcript) {
+        setQuery((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+      }
       setIsRecording(false);
     };
     recognition.onerror = () => setIsRecording(false);
@@ -487,15 +801,16 @@ export function AiProcurementWorkbench({
         </div>
       </section>
 
-      {/* Multimodal Chat Input */}
+      {/* Unified Smart Omnibox Input */}
       <section className="vin-card p-4 sm:p-5">
         {garageVehicles.length > 0 ? (
           <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-subtle bg-[#0A1120]/75 px-3 py-2 text-xs">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-300">
-              <Car className="h-3.5 w-3.5" /> Моё авто из Гаража:
+              <Car className="h-3.5 w-3.5" /> Подставить авто из Гаража:
             </span>
             {garageVehicles.map((gv) => {
               const selected = activeVehicle?.id === gv.id;
+              const gvCode = gv.plate || gv.vin_or_frame;
               return (
                 <button
                   key={gv.id}
@@ -503,8 +818,12 @@ export function AiProcurementWorkbench({
                   onClick={() => {
                     setActiveVehicle(gv);
                     setVehicleType(gv.vehicle_type);
-                    setIdentifierMode("vin");
-                    setVinInput(gv.vin_or_frame);
+                    setQuery((prev) => {
+                      const trimmed = prev.trim();
+                      if (!trimmed) return `${gvCode} плановое ТО и колодки`;
+                      if (trimmed.toUpperCase().includes(gvCode.toUpperCase())) return trimmed;
+                      return `${gvCode} · ${trimmed}`;
+                    });
                   }}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                     selected
@@ -519,126 +838,370 @@ export function AiProcurementWorkbench({
           </div>
         ) : null}
 
-        <div className="grid gap-3 md:grid-cols-12">
-          <div className="md:col-span-5">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-vin-muted">
-                Идентификатор авто
-              </span>
-              <div className="inline-flex rounded-lg border border-subtle bg-[#0A1120] p-0.5 text-[10px]">
-                <button
-                  type="button"
-                  onClick={() => setIdentifierMode("vin")}
-                  className={`rounded-md px-2 py-0.5 font-semibold ${
-                    identifierMode === "vin" ? "bg-sky-500/25 text-sky-300" : "text-vin-muted"
-                  }`}
-                >
-                  VIN / Frame
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIdentifierMode("plate")}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold ${
-                    identifierMode === "plate" ? "bg-sky-500/25 text-sky-300" : "text-vin-muted"
-                  }`}
-                >
-                  <Hash className="h-2.5 w-2.5" /> Госномер РФ
-                </button>
-              </div>
-            </div>
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="vinai-unified-omnibox"
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-300"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Единая строка подбора: VIN / Frame, Госномер РФ, артикул, фото документа, голос или текст
+          </label>
+          <span className="text-[11px] text-vin-muted">
+            Можно перетащить фото СТС / ПТС или вставить из буфера (Ctrl+V) · Enter — подобрать
+          </span>
+        </div>
 
-            {identifierMode === "vin" ? (
-              <input
-                value={vinInput}
-                onChange={(e) => setVinInput(e.target.value.toUpperCase())}
-                placeholder="Напр. Z94K241BAKR148920 или ZVW30-1245890"
-                className="w-full rounded-xl border border-subtle bg-[#0A1120] px-3 py-2.5 font-mono text-xs text-vin-text placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-              />
-            ) : (
-              <div className="space-y-1.5">
-                <div className="flex gap-1.5">
-                  <input
-                    value={plateInput}
-                    onChange={(e) => setPlateInput(e.target.value.toUpperCase())}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handlePlateLookup();
-                    }}
-                    placeholder="Напр. К412МР799 или А777ОР777"
-                    className="flex-1 rounded-xl border border-subtle bg-[#0A1120] px-3 py-2.5 font-mono text-xs text-vin-text placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handlePlateLookup()}
-                    className="inline-flex items-center gap-1 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 hover:bg-vin-accent hover:text-slate-950"
-                  >
-                    <Search className="h-3.5 w-3.5" /> Найти
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {["К412МР799", "А777ОР777", "Т904ОА196", "6004АВ77"].map((sample) => (
-                    <button
-                      key={sample}
-                      type="button"
-                      onClick={() => {
-                        setPlateInput(sample);
-                        handlePlateLookup(sample);
-                      }}
-                      className="rounded bg-[#162442] px-2 py-0.5 font-mono text-[10px] text-sky-300 hover:bg-sky-500/20"
-                    >
-                      {sample}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {platePreview && identifierMode === "plate" ? (
-              <div className="mt-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
-                ✓ {platePreview.brand} {platePreview.model} ({platePreview.year}) · VIN:{" "}
-                <code className="font-mono">{platePreview.vin || platePreview.frame}</code>
-              </div>
-            ) : null}
-          </div>
-          <div className="md:col-span-7">
-            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-vin-muted">
-              Запрос (детали, симптомы, ТО, номер кузова или фото документа)
-            </label>
-            <div className="flex gap-2">
-              <input
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDraggingFile(true);
+          }}
+          onDragLeave={() => setIsDraggingFile(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDraggingFile(false);
+            const dropped = e.dataTransfer?.files?.[0] || null;
+            if (dropped) void handleFileSelected(dropped);
+          }}
+          onPaste={(e) => {
+            const items = Array.from(e.clipboardData?.items || []);
+            const imgItem = items.find((item) => item.type.startsWith("image/"));
+            const pastedFile = imgItem?.getAsFile();
+            if (pastedFile) {
+              e.preventDefault();
+              void handleFileSelected(pastedFile);
+            }
+          }}
+          className={`rounded-2xl border bg-[#0A1120] p-3 transition ${
+            isDraggingFile
+              ? "border-sky-400 ring-2 ring-sky-400/30"
+              : "border-sky-400/35 focus-within:border-sky-400"
+          }`}
+        >
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+            <div className="relative flex-1">
+              <textarea
+                ref={textareaRef}
+                id="vinai-unified-omnibox"
+                rows={2}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") submitQuery();
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void submitQuery();
+                  }
                 }}
-                placeholder="Опишите задачу или нажмите на чипс ниже..."
-                className="flex-1 rounded-xl border border-subtle bg-[#0A1120] px-3.5 py-2.5 text-sm text-vin-text placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                placeholder="Введите, продиктуйте или приложите фото: например «К412МР799 передние колодки 58101-H0A10 срочно для СТО» или фото запчасти + VIN Z94K241BAKR148920..."
+                className="w-full resize-none bg-transparent pr-7 text-sm leading-relaxed text-vin-text placeholder:text-slate-500 focus:outline-none"
               />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setPlatePreview(null);
+                  }}
+                  title="Очистить поле"
+                  className="absolute right-0 top-0 rounded-lg p-1 text-slate-500 transition hover:bg-slate-800 hover:text-vin-text"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap shrink-0 items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAttachmentType("part_photo");
+                  fileInputRef.current?.click();
+                }}
+                title="Загрузить фото запчасти (вместе с VIN или Госномером в этом же поле)"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                  attachmentType === "part_photo" && selectedFile
+                    ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                    : "border-subtle bg-[#162442] text-vin-text hover:border-sky-400"
+                }`}
+              >
+                <Camera className="h-4 w-4" />
+                <span>По фото детали</span>
+              </button>
               <button
                 type="button"
                 onClick={handleVoiceInput}
-                title="Голосовой ввод (ASR)"
-                className={`flex items-center justify-center rounded-xl border px-3 transition ${
+                title="Голосовой ввод (добавит речь в текущее поле)"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
                   isRecording
                     ? "border-red-400 bg-red-500/20 text-red-300"
                     : "border-subtle bg-[#162442] text-vin-text hover:border-sky-400"
                 }`}
               >
                 {isRecording ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                <span>{isRecording ? "Слушаю..." : "Голосом"}</span>
               </button>
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => submitQuery()}
-                className="flex items-center gap-1.5 rounded-xl bg-vin-accent px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-vin-accent-bright disabled:opacity-60"
+                onClick={() => void submitQuery()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-vin-accent px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-vin-accent-bright disabled:opacity-60"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                <span className="hidden sm:inline">Подобрать</span>
+                <span>Подобрать</span>
               </button>
             </div>
           </div>
+
+          {/* Part-Photo + VIN / Plate Pairing Card inside Unified Omnibox */}
+          {selectedFile && attachmentType === "part_photo" ? (
+            <div className="mt-2.5 rounded-xl border border-sky-400/35 bg-[#111B33] p-3 text-xs">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-3">
+                  {filePreviewUrl ? (
+                    <img
+                      src={filePreviewUrl}
+                      alt={selectedFile.name}
+                      className="h-14 w-14 shrink-0 rounded-lg border border-subtle object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-subtle bg-[#0A1120] text-sky-300">
+                      <Camera className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-vin-text">
+                        Фото запчасти: {ocrResult?.detected_part_name || "Распознаём деталь..."}
+                      </span>
+                      {ocrResult?.detected_articles && ocrResult.detected_articles.length > 0 ? (
+                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-200">
+                          Артикул: {ocrResult.detected_articles.join(", ")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-[11px] text-vin-muted">
+                      {ocrResult?.extracted_text || `Анализ изображения ${selectedFile.name}...`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleFileSelected(selectedFile, "sts_photo")}
+                    className="rounded-lg border border-subtle bg-[#0A1120] px-2.5 py-1 text-[11px] text-vin-muted hover:border-sky-400/50 hover:text-vin-text"
+                  >
+                    Это фото СТС
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      setFilePreviewUrl(null);
+                      setOcrResult(null);
+                      setNeedsVehiclePrompt(false);
+                      setAttachmentType("text");
+                    }}
+                    className="rounded-lg border border-subtle bg-[#0A1120] p-1 text-slate-400 hover:text-white"
+                    title="Удалить фото"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {parsed.vin || parsed.frame || parsed.plate ? (
+                <div className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Фото запчасти + Авто (<strong className="font-mono">{parsed.plate || parsed.vin || parsed.frame}</strong>) — связка готова для 100% точного OEM-подбора
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className={`mt-2.5 rounded-lg border p-2.5 text-[11px] ${
+                    needsVehiclePrompt
+                      ? "border-amber-400 bg-amber-500/15 text-amber-100"
+                      : "border-amber-400/35 bg-amber-500/10 text-amber-200"
+                  }`}
+                >
+                  <div className="flex items-start gap-1.5 font-medium">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    <span>
+                      Для 100% точного определения детали по фото допишите прямо в это поле{" "}
+                      <strong>Госномер РФ</strong> или <strong>VIN автомобиля</strong> (или выберите авто ниже):
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {garageVehicles.slice(0, 2).map((gv) => {
+                      const code = gv.plate || gv.vin_or_frame;
+                      return (
+                        <button
+                          key={gv.id}
+                          type="button"
+                          onClick={() => {
+                            setQuery((prev) =>
+                              prev.trim() ? `${code} · ${prev.trim()}` : `${code} · по фото детали`
+                            );
+                            setNeedsVehiclePrompt(false);
+                          }}
+                          className="rounded-md border border-sky-400/40 bg-[#0A1120] px-2 py-1 font-mono text-[11px] text-sky-200 hover:bg-sky-500/20"
+                        >
+                          + {code} ({gv.brand} {gv.model})
+                        </button>
+                      );
+                    })}
+                    {[
+                      { code: "К412МР799", label: "Kia Rio IV" },
+                      { code: "А777ОР777", label: "BMW X5 G05" },
+                    ].map((preset) => (
+                      <button
+                        key={preset.code}
+                        type="button"
+                        onClick={() => {
+                          setQuery((prev) =>
+                            prev.trim()
+                              ? `${preset.code} · ${prev.trim()}`
+                              : `${preset.code} · по фото детали`
+                          );
+                          setNeedsVehiclePrompt(false);
+                        }}
+                        className="rounded-md border border-amber-400/40 bg-[#0A1120] px-2 py-1 font-mono text-[11px] text-amber-200 hover:bg-amber-500/20"
+                      >
+                        + {preset.code} ({preset.label})
+                      </button>
+                    ))}
+                    {needsVehiclePrompt ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAllowPartPhotoWithoutVehicle(true);
+                          setNeedsVehiclePrompt(false);
+                          void submitQuery(undefined, undefined, true);
+                        }}
+                        className="ml-auto rounded-md border border-subtle bg-[#0A1120] px-2.5 py-1 text-[11px] text-vin-muted hover:text-vin-text"
+                      >
+                        Всё равно подобрать ориентировочно без VIN
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {/* Live Auto-Detected Entity & Parameter Chips */}
+          {parsed.vin ||
+          parsed.frame ||
+          parsed.plate ||
+          parsed.articles.length > 0 ||
+          parsed.urgent ||
+          parsed.b2b ||
+          parsed.quantity ||
+          parsed.cityLabel ||
+          parsed.detectedSegment ||
+          plateLookupLoading ||
+          selectedFile ||
+          ocrLoading ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-subtle/60 pt-2.5 text-[11px]">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-vin-muted">
+                Распознано автоматически:
+              </span>
+              {parsed.vin ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300">
+                  VIN: {parsed.vin}
+                </span>
+              ) : null}
+              {parsed.frame ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300">
+                  Frame: {parsed.frame}
+                </span>
+              ) : null}
+              {parsed.plate ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">
+                  <Hash className="h-3 w-3" />
+                  <span className="font-mono font-semibold">{parsed.plate}</span>
+                  {plateLookupLoading ? (
+                    <span className="text-sky-300">· Автокод...</span>
+                  ) : platePreview ? (
+                    <span>
+                      · {platePreview.brand} {platePreview.model} ({platePreview.year})
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
+              {parsed.articles.map((art) => (
+                <span
+                  key={art}
+                  className="inline-flex items-center gap-1 rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 font-mono text-sky-200"
+                >
+                  Артикул: {art}
+                </span>
+              ))}
+              {parsed.b2b ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/35 bg-violet-500/15 px-2 py-0.5 font-semibold text-violet-200">
+                  <Building2 className="h-3 w-3" /> СТО / B2B
+                </span>
+              ) : null}
+              {parsed.urgent ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-200">
+                  <Zap className="h-3 w-3" /> Срочно SLA
+                </span>
+              ) : null}
+              {parsed.quantity ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 font-semibold text-cyan-200">
+                  Кол-во: {parsed.quantity}
+                </span>
+              ) : null}
+              {parsed.cityLabel ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-sky-200">
+                  <MapPin className="h-3 w-3" /> {parsed.cityLabel}
+                </span>
+              ) : null}
+              {parsed.detectedSegment ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-subtle bg-[#162442] px-2 py-0.5 text-vin-metallic">
+                  <Truck className="h-3 w-3" />{" "}
+                  {parsed.detectedSegment === "truck"
+                    ? "Грузовые"
+                    : parsed.detectedSegment === "lcv"
+                    ? "Комтранс"
+                    : "Мото"}
+                </span>
+              ) : null}
+              {ocrLoading ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2 py-0.5 text-sky-300">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  GigaChat Vision / OCR...
+                </span>
+              ) : selectedFile ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-emerald-200">
+                  <CheckCircle2 className="h-3 w-3" />
+                  {selectedFile.name}
+                  {ocrResult?.ocr_source === "gigachat_vision"
+                    ? " · GigaChat Vision"
+                    : ocrResult?.ocr_source === "yandex_vision_ocr"
+                    ? " · Yandex OCR"
+                    : " · OCR OK"}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      setFilePreviewUrl(null);
+                      setOcrResult(null);
+                      setNeedsVehiclePrompt(false);
+                      setAttachmentType("text");
+                    }}
+                    className="ml-0.5 rounded hover:text-white"
+                    title="Удалить вложение"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
-        {/* Multimodal attachment & quick chips */}
+        {/* Inline Attachment Types + Mixed Query Examples */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {ATTACHMENT_OPTIONS.map((opt) => (
@@ -673,22 +1236,6 @@ export function AiProcurementWorkbench({
                 void handleFileSelected(file);
               }}
             />
-            {ocrLoading ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-xs text-sky-300">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                GigaChat Vision / OCR...
-              </span>
-            ) : selectedFile ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {selectedFile.name}{" "}
-                {ocrResult?.ocr_source === "gigachat_vision"
-                  ? "· GigaChat Vision"
-                  : ocrResult?.ocr_source === "yandex_vision_ocr"
-                  ? "· Yandex OCR"
-                  : "· OCR ОК"}
-              </span>
-            ) : null}
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -698,7 +1245,7 @@ export function AiProcurementWorkbench({
                 type="button"
                 onClick={() => {
                   setQuery(chip);
-                  submitQuery(chip);
+                  void submitQuery(chip);
                 }}
                 className="rounded-full border border-subtle bg-[#162442] px-3 py-1 text-xs text-vin-metallic transition hover:border-sky-400/50 hover:text-vin-accent-bright"
               >
@@ -752,8 +1299,10 @@ export function AiProcurementWorkbench({
               key={cat.title}
               type="button"
               onClick={() => {
-                setQuery(cat.q);
-                void submitQuery(cat.q);
+                const existingId = parsed.vin || parsed.frame || parsed.plate;
+                const nextQ = existingId ? `${existingId} · ${cat.q}` : cat.q;
+                setQuery(nextQ);
+                void submitQuery(nextQ);
               }}
               className="rounded-xl border border-subtle bg-[#0A1120]/80 px-3 py-2.5 text-left text-xs font-semibold text-vin-text transition hover:border-sky-400/60 hover:bg-[#162442]"
             >

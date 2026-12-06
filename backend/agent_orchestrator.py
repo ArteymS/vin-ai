@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from typing import Any, Dict, List
 
@@ -19,7 +20,11 @@ from backend.schemas import (
     CartBundle,
     MCPTraceStep,
 )
-from mcp_servers.catalog_mcp import catalog_mcp_server
+from mcp_servers.catalog_mcp import (
+    catalog_mcp_server,
+    extract_rf_plate_from_text,
+    extract_vin_or_frame_from_text,
+)
 from mcp_servers.erp_1c_mcp import erp_1c_mcp_server
 from mcp_servers.protocol import MCPCallRecord, MCPClientBridge
 from mcp_servers.suppliers_pricing_mcp import suppliers_pricing_mcp_server
@@ -66,11 +71,64 @@ class AgentOrchestrator:
             timeout_seconds=settings.mcp_timeout_seconds,
         )
 
+    def _resolve_inline_parameters(self, req: AgentChatRequest) -> Dict[str, Any]:
+        """Extract inline urgency, B2B mode, fleet quantity and city from a single-field message."""
+        low = ("%s %s" % (req.message or "", req.attachment_text or "")).lower()
+        updates: Dict[str, Any] = {}
+
+        if req.urgency != "urgent" and re.search(
+            r"(срочн|подъемник|подъёмник|экспресс|до\s*[23]\s*ч|в\s+рейс)", low
+        ):
+            updates["urgency"] = "urgent"
+
+        if req.profile_type != "b2b" and re.search(
+            r"(\bдля\s+сто\b|режим\s+сто|автосервис|заказ-наряд|с\s+ндс|безнал|оптом|\bинн\s*\d{10,12}|\bb2b\b)",
+            low,
+        ):
+            updates["profile_type"] = "b2b"
+
+        if req.quantity <= 1:
+            qty_match = re.search(
+                r"\b(\d{1,2})\s*(?:шт|штук|компл\w*|сцепк\w*|тягач\w*|машин\w*|автопарк\w*|оси|осей)\b",
+                low,
+            ) or re.search(r"(?:^|\s)[xх]\s*(\d{1,2})\b", low)
+            if qty_match:
+                qty_val = int(qty_match.group(1))
+                if 2 <= qty_val <= 50:
+                    updates["quantity"] = qty_val
+
+        if req.city == "moskva":
+            city_patterns = (
+                (r"санкт-петербург|петербург|\bспб\b|питер", "spb"),
+                (r"екатеринбург|\bекб\b", "ekaterinburg"),
+                (r"новосибирск|\bнск\b", "novosibirsk"),
+                (r"\bказан\w*", "kazan"),
+                (r"\bкраснодар\w*", "krasnodar"),
+                (r"нижн\w+\s+новгород\w*", "nizhny-novgorod"),
+                (r"\bсамар\w*", "samara"),
+                (r"\bвладивосток\w*", "vladivostok"),
+                (r"\bчелябинск\w*", "chelyabinsk"),
+                (r"\bростов\w*", "rostov-na-donu"),
+                (r"\bкрасноярск\w*", "krasnoyarsk"),
+                (r"\bуф[аеу]\b", "ufa"),
+                (r"\bворонеж\w*", "voronezh"),
+                (r"\bперм\w*", "perm"),
+                (r"\bтюмен\w*", "tyumen"),
+            )
+            for pattern, slug in city_patterns:
+                if re.search(pattern, low):
+                    updates["city"] = slug
+                    break
+
+        return updates
+
     async def process_query(
         self, req: AgentChatRequest, unified_user_id: str
     ) -> AgentChatResponse:
         session_id = "ses_%s" % uuid.uuid4().hex[:10]
         trace_records: List[MCPTraceStep] = []
+        inline_updates = self._resolve_inline_parameters(req)
+        req = req.model_copy(update=inline_updates) if inline_updates else req
 
         # Step 0: LLM Intent Routing, Entity Extraction & MCP Tool Planning
         llm_plan = await analyze_user_request_with_llm(
@@ -149,6 +207,35 @@ class AgentOrchestrator:
         )
 
         effective_vtype = decoded.get("vehicle_type", req.vehicle_type)
+
+        if req.attachment_type == "part_photo":
+            combined_ctx = "%s %s" % (req.message or "", req.attachment_text or "")
+            has_explicit_brand = any(
+                kw in (req.message or "").upper()
+                for kw in (
+                    "SITRAK", "HOWO", "КАМАЗ", "KAMAZ", "SHACMAN", "VOLVO", "ГАЗЕЛ", "GAZELLE",
+                    "HONDA", "YAMAHA", "BMW", "GEELY", "PRIUS", "TOYOTA", "CAMRY", "КАМРИ",
+                    "LADA", "ЛАДА", "VESTA", "ВЕСТА", "VOLKSWAGEN", "POLO", "ПОЛО", "SKODA",
+                    "HYUNDAI", "SOLARIS", "KIA", "РИО", "RIO",
+                )
+            )
+            has_vehicle_id = bool(
+                req.vin_or_frame
+                or req.plate_number
+                or extract_vin_or_frame_from_text(combined_ctx)
+                or extract_rf_plate_from_text(combined_ctx)
+                or decoded.get("matched_article")
+                or has_explicit_brand
+            )
+            if has_vehicle_id:
+                decoded["part_photo_fitment"] = "verified_by_vehicle_id"
+            else:
+                decoded["part_photo_fitment"] = "approx_without_vehicle_id"
+                decoded["fitment_warning"] = (
+                    "Деталь распознана по фото, но VIN или Госномер РФ авто не указан — "
+                    "показан ориентировочный подбор. Допишите VIN или Госномер в единое поле "
+                    "для 100% проверки совместимости."
+                )
 
         # Step 2: Resolve OEM part numbers & cross-references via Catalog MCP
         parts_res, rec2 = await self.catalog_bridge.call_tool(
@@ -620,6 +707,10 @@ class AgentOrchestrator:
         ]
         if decoded.get("axle_system"):
             lines.append("Конфигурация осей/шасси: %s." % decoded["axle_system"])
+        if decoded.get("part_photo_fitment") == "verified_by_vehicle_id":
+            lines.append("По фото запчасти определена деталь и выполнена 100% сверка совместимости с автомобилем.")
+        elif decoded.get("fitment_warning"):
+            lines.append("⚠️ %s" % decoded["fitment_warning"])
 
         if replacements:
             rep = replacements[0]

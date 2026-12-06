@@ -867,6 +867,19 @@ def _infer_generic_vehicle(
 
 
 _LATIN_TO_CYRILLIC = str.maketrans("ABEKMHOPCTYX", "АВЕКМНОРСТУХ")
+_CYRILLIC_TO_LATIN = str.maketrans("АВЕКМНРСТУХ", "ABEKMHPCTYX")
+_PLATE_CHAR_CLASS = r"[АВЕКМНОРСТУХABEKMHOPCTYX]"
+_STANDARD_PLATE_IN_TEXT_RE = re.compile(
+    rf"(?<![A-ZА-ЯЁ0-9])({_PLATE_CHAR_CLASS}[\s\-]*\d{{3}}[\s\-]*{_PLATE_CHAR_CLASS}{{2}}[\s\-]*\d{{2,3}})(?![A-ZА-ЯЁ0-9])"
+)
+_MOTO_PLATE_IN_TEXT_RE = re.compile(
+    rf"(?<![A-ZА-ЯЁ0-9])(\d{{4}}[\s\-]*{_PLATE_CHAR_CLASS}{{2}}[\s\-]*\d{{2,3}})(?![A-ZА-ЯЁ0-9])"
+)
+_TRAILER_PLATE_IN_TEXT_RE = re.compile(
+    rf"(?<![A-ZА-ЯЁ0-9])({_PLATE_CHAR_CLASS}{{2}}[\s\-]*\d{{4}}[\s\-]*\d{{2,3}})(?![A-ZА-ЯЁ0-9])"
+)
+_VIN_TOKEN_RE = re.compile(r"(?<![A-ZА-ЯЁ0-9])([A-HJ-NPR-ZАВЕКМНРСТУХ0-9]{17})(?![A-ZА-ЯЁ0-9])")
+_FRAME_TOKEN_RE = re.compile(r"\b[A-Z]{2,5}[0-9]{1,3}-[0-9]{5,8}\b")
 
 REGION_NAMES: Dict[str, str] = {
     "77": "Москва",
@@ -916,6 +929,73 @@ def is_rf_plate_like(value: str) -> bool:
         or re.match(r"^\d{4}[АВЕКМНОРСТУХ]{2}\d{2,3}$", norm)
         or re.match(r"^[АВЕКМНОРСТУХ]{2}\d{4}\d{2,3}$", norm)
     )
+
+
+def extract_rf_plate_from_text(text: str) -> Optional[str]:
+    """Extract a Russian license plate from free text (supports spaces/hyphens & Latin lookalikes)."""
+    up = (text or "").upper()
+    for rx in (_STANDARD_PLATE_IN_TEXT_RE, _MOTO_PLATE_IN_TEXT_RE, _TRAILER_PLATE_IN_TEXT_RE):
+        m = rx.search(up)
+        if m:
+            norm = normalize_rf_plate(m.group(1))
+            if is_rf_plate_like(norm):
+                return norm
+    return None
+
+
+def extract_vin_or_frame_from_text(text: str) -> Optional[str]:
+    """Extract a 17-char VIN (normalizing Cyrillic lookalikes) or Japanese Frame from text."""
+    up = (text or "").upper()
+    for m in _VIN_TOKEN_RE.finditer(up):
+        cand = m.group(1).translate(_CYRILLIC_TO_LATIN)
+        if re.match(r"^[A-HJ-NPR-Z0-9]{17}$", cand) and any(ch.isdigit() for ch in cand):
+            return cand
+    frame_m = _FRAME_TOKEN_RE.search(up)
+    if frame_m:
+        return frame_m.group(0)
+    return None
+
+
+def _normalize_article_token(raw: str) -> str:
+    return re.sub(r"[\s\-/.]+", "", (raw or "").upper())
+
+
+def _item_article_codes(item: Dict[str, Any]) -> List[str]:
+    codes: List[str] = []
+    oem = _normalize_article_token(str(item.get("oem_number") or ""))
+    if len(oem) >= 5:
+        codes.append(oem)
+    for tier_data in (item.get("tiers") or {}).values():
+        if isinstance(tier_data, dict):
+            art = _normalize_article_token(str(tier_data.get("article") or ""))
+            if len(art) >= 5:
+                codes.append(art)
+    return codes
+
+
+def _find_vehicle_by_article(text: str) -> Optional[Dict[str, Any]]:
+    """Resolve vehicle profile when user passes a known OEM or aftermarket part article without brand/VIN."""
+    raw_tokens = re.split(r"[\s,;:|()\[\]]+", (text or "").upper())
+    norm_tokens = [_normalize_article_token(t) for t in raw_tokens if t]
+    if not norm_tokens:
+        return None
+    for catalog_key, catalog_items in PARTS_CATALOG.items():
+        for item in catalog_items:
+            for code in _item_article_codes(item):
+                if any(code == tok or code in tok for tok in norm_tokens if len(tok) >= 5):
+                    profile = next(
+                        (
+                            p
+                            for p in VEHICLE_PROFILES.values()
+                            if "%s:%s" % (p.get("brand"), p.get("model")) == catalog_key
+                        ),
+                        None,
+                    )
+                    if profile:
+                        out = dict(profile)
+                        out["matched_article"] = item.get("oem_number")
+                        return out
+    return None
 
 
 async def handle_lookup_plate_number(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -1085,7 +1165,7 @@ async def handle_decode_vin_or_sts(args: Dict[str, Any]) -> Dict[str, Any]:
     vehicle_type = (args.get("vehicle_type") or "passenger").strip().lower()
     attachment_type = (args.get("attachment_type") or "text").strip().lower()
 
-    # Check explicit plate or plate inside vin_or_frame / ocr_text
+    # 1. Explicit plate_number or plate passed inside vin_or_frame
     if raw_plate or is_rf_plate_like(raw_vin):
         plate_res = await handle_lookup_plate_number(
             {"plate_number": raw_plate or raw_vin, "vehicle_type": vehicle_type}
@@ -1094,22 +1174,45 @@ async def handle_decode_vin_or_sts(args: Dict[str, Any]) -> Dict[str, Any]:
         plate_res["parsed_from"] = "plate_number"
         return plate_res
 
-    # Extract VIN (17 chars) or Japanese Frame (e.g. ZVW30-1245890) from OCR or query text
+    # 2. Explicit VIN/Frame or 17-char VIN / Japanese Frame extracted from free text / OCR
     candidate = raw_vin
+    if len(candidate) == 17:
+        candidate = candidate.translate(_CYRILLIC_TO_LATIN)
     if not candidate and ocr_text:
-        vin_match = re.search(r"\b[A-HJ-NPR-Z0-9]{17}\b", ocr_text.upper())
-        frame_match = re.search(r"\b[A-Z0-9]{3,7}-[0-9]{5,8}\b", ocr_text.upper())
-        if vin_match:
-            candidate = vin_match.group(0)
-        elif frame_match:
-            candidate = frame_match.group(0)
+        candidate = extract_vin_or_frame_from_text(ocr_text) or ""
 
+    # 3. Free-text RF license plate extraction when no explicit VIN/Frame found
+    if not candidate and ocr_text:
+        extracted_plate = extract_rf_plate_from_text(ocr_text)
+        if extracted_plate:
+            plate_res = await handle_lookup_plate_number(
+                {"plate_number": extracted_plate, "vehicle_type": vehicle_type}
+            )
+            plate_res["confidence"] = 0.96
+            plate_res["parsed_from"] = "plate_number"
+            return plate_res
+
+    # 4. Exact catalog OEM/tier article inference when no explicit brand/VIN/plate provided
     if candidate in VEHICLE_PROFILES:
         profile = dict(VEHICLE_PROFILES[candidate])
         confidence = 0.99
     else:
-        profile = _infer_generic_vehicle(candidate, vehicle_type, ocr_text)
-        confidence = 0.91 if candidate else 0.87
+        has_explicit_brand = any(
+            kw in ocr_text.upper()
+            for kw in (
+                "SITRAK", "HOWO", "КАМАЗ", "KAMAZ", "SHACMAN", "VOLVO", "ГАЗЕЛ", "GAZELLE",
+                "HONDA", "YAMAHA", "BMW", "GEELY", "PRIUS", "TOYOTA", "CAMRY", "КАМРИ",
+                "LADA", "ЛАДА", "VESTA", "ВЕСТА", "VOLKSWAGEN", "POLO", "ПОЛО", "SKODA",
+                "HYUNDAI", "SOLARIS", "KIA", "РИО", "RIO",
+            )
+        )
+        art_profile = None if (candidate or has_explicit_brand or not ocr_text) else _find_vehicle_by_article(ocr_text)
+        if art_profile:
+            profile = art_profile
+            confidence = 0.94
+        else:
+            profile = _infer_generic_vehicle(candidate, vehicle_type, ocr_text)
+            confidence = 0.91 if candidate else 0.87
 
     profile["confidence"] = confidence
     profile["parsed_from"] = attachment_type
@@ -1154,10 +1257,22 @@ async def handle_search_parts_catalog(args: Dict[str, Any]) -> Dict[str, Any]:
 
     catalog_key = _catalog_key_for_vehicle(brand, model, vehicle_type)
     candidates = PARTS_CATALOG[catalog_key]
+    norm_tokens = [
+        _normalize_article_token(tok)
+        for tok in re.split(r"[\s,;:|()\[\]]+", (args.get("query") or "").upper())
+        if tok
+    ]
 
     matched: List[Dict[str, Any]] = []
     for item in candidates:
-        if any(kw in query for kw in item["keywords"]):
+        kw_hit = any(kw in query for kw in item["keywords"])
+        art_hit = any(
+            code == tok or code in tok
+            for code in _item_article_codes(item)
+            for tok in norm_tokens
+            if len(tok) >= 5
+        )
+        if kw_hit or art_hit:
             matched.append(item)
 
     # If user asked broadly (e.g. "ТО" or just sent STS photo), pick core maintenance pack

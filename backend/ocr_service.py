@@ -61,12 +61,69 @@ DEMO_OCR_SAMPLES: Dict[str, Tuple[str, str, Optional[str], Optional[str]]] = {
         "А777ОР777",
     ),
     "part_photo": (
-        "Распознан артикул 58101-H0A10 | Передние тормозные колодки Kia Rio IV",
-        "Z94K241BAKR148920",
+        "Фото запчасти: передние тормозные колодки (штамповка стерта — укажите VIN или Госномер РФ авто для 100% подбора OEM)",
+        "",
         None,
         None,
     ),
 }
+
+
+def extract_part_clues(
+    text: str, filename: str = "", attachment_type: str = "sts_photo"
+) -> Dict[str, Any]:
+    """Extract readable OEM/aftermarket article codes and Russian part category from photo OCR/filename."""
+    combined = ("%s %s" % (text or "", filename or "")).strip()
+    ids = extract_vehicle_identifiers(combined)
+    norm_plate = ids.get("plate") or ""
+
+    detected_articles: List[str] = []
+    for raw_tok in re.split(r"[\s,;:|()\[\]]+", combined.upper()):
+        cleaned = raw_tok.strip("«»\"'`.,!?")
+        if len(cleaned) < 5 or not re.search(r"\d", cleaned):
+            continue
+        if ids.get("vin") and cleaned.translate(LATIN_LOOKALIKE) == (ids.get("vin") or "").translate(LATIN_LOOKALIKE):
+            continue
+        if ids.get("frame") and cleaned == ids.get("frame"):
+            continue
+        if norm_plate and re.sub(r"[\s\-_]+", "", cleaned).translate(LATIN_LOOKALIKE) == norm_plate:
+            continue
+        if re.match(r"^\d{1,2}W-\d{2}$", cleaned) or re.match(r"^(?:ТО|TO)-?\d+$", cleaned):
+            continue
+        is_code = (
+            bool(re.search(r"[-/.]", cleaned) and re.search(r"[A-Z0-9]{2,}", cleaned))
+            or bool(re.search(r"[A-Z]", cleaned) and re.search(r"\d", cleaned) and re.match(r"^[A-Z0-9\-/.]{5,24}$", cleaned))
+            or bool(re.match(r"^\d{7,13}$", cleaned))
+        )
+        if is_code and cleaned not in detected_articles:
+            detected_articles.append(cleaned)
+
+    low = combined.lower()
+    part_map = (
+        (("диск", "disk", "disc", "rotor"), "Тормозной диск"),
+        (("колод", "pad", "pads"), "Тормозные колодки"),
+        (("масл", "oil_filter", "oilfilter", "w811"), "Масляный фильтр"),
+        (("воздуш", "air_filter", "airfilter"), "Воздушный фильтр"),
+        (("салон", "cabin_filter", "cuk"), "Фильтр салона"),
+        (("фильтр", "filtr", "filter"), "Фильтр ТО"),
+        (("свеч", "plug", "spark"), "Свечи зажигания"),
+        (("стойк", "stojk", "stabiliz", "link", "рычаг", "амортиз", "подвеск"), "Деталь подвески"),
+        (("осушит", "dryer", "wabco", "knorr"), "Патрон осушителя пневмосистемы"),
+        (("цеп", "chain", "525"), "Приводная цепь"),
+        (("щетк", "щётк", "wiper"), "Щётки стеклоочистителя"),
+    )
+    detected_part_name: Optional[str] = None
+    for keywords, label in part_map:
+        if any(kw in low for kw in keywords):
+            detected_part_name = label
+            break
+    if not detected_part_name and attachment_type == "part_photo":
+        detected_part_name = "Автозапчасть по фото"
+
+    return {
+        "detected_articles": detected_articles[:6],
+        "detected_part_name": detected_part_name,
+    }
 
 
 def _resolve_yandex_creds() -> Tuple[str, str]:
@@ -144,8 +201,10 @@ async def _try_gigachat_vision(
     norm_mime = _normalize_mime_str(mime_type, filename)
     prompt_map = {
         "part_photo": (
-            "Определи автозапчасть на фото (название, узел, марка/бренд, видимый артикул/OEM). "
-            "Ответь кратко на русском и перечисли все читаемые номера/маркировки."
+            "Проанализируй фото автозапчасти и укажи по-русски:\n"
+            "1) Точное название детали и узел (например: передний тормозной диск, тормозные колодки, масляный фильтр).\n"
+            "2) Все читаемые выбитые/печатные OEM-артикулы и бренд (если маркировка стёрта или не читается — прямо так и напиши).\n"
+            "3) Визуальные особенности форм-фактора (датчик износа, крепление, разъём)."
         ),
         "sto_order_photo": (
             "Извлеки весь текст с фото заказ-наряда СТО: марку и модель авто, VIN, госномер, "
@@ -230,13 +289,19 @@ async def recognize_document_image(
     )
     if giga_text:
         ids = extract_vehicle_identifiers(giga_text)
+        clues = extract_part_clues(giga_text, filename=filename, attachment_type=attachment_type)
+        has_vehicle_id = bool(ids["vin"] or ids["frame"] or ids["plate"])
         return {
             "ocr_source": "gigachat_vision",
+            "attachment_type": attachment_type,
             "filename": filename,
             "extracted_text": giga_text[:1500],
             "detected_vin": ids["vin"],
             "detected_frame": ids["frame"],
             "detected_plate": ids["plate"],
+            "detected_part_name": clues["detected_part_name"],
+            "detected_articles": clues["detected_articles"],
+            "requires_vehicle_id": bool(attachment_type == "part_photo" and not has_vehicle_id),
             "note": "Распознано через GigaChat Vision (152-ФЗ РФ)",
         }
 
@@ -267,13 +332,19 @@ async def recognize_document_image(
                 full_text = (annotation.get("fullText") or "").strip()
                 if full_text:
                     ids = extract_vehicle_identifiers(full_text)
+                    clues = extract_part_clues(full_text, filename=filename, attachment_type=attachment_type)
+                    has_vehicle_id = bool(ids["vin"] or ids["frame"] or ids["plate"])
                     return {
                         "ocr_source": "yandex_vision_ocr",
+                        "attachment_type": attachment_type,
                         "filename": filename,
                         "extracted_text": full_text[:1500],
                         "detected_vin": ids["vin"],
                         "detected_frame": ids["frame"],
                         "detected_plate": ids["plate"],
+                        "detected_part_name": clues["detected_part_name"],
+                        "detected_articles": clues["detected_articles"],
+                        "requires_vehicle_id": bool(attachment_type == "part_photo" and not has_vehicle_id),
                         "note": "Распознано через Yandex Vision OCR (резервный контур 152-ФЗ РФ)",
                     }
         except Exception:
@@ -284,18 +355,37 @@ async def recognize_document_image(
         attachment_type,
         DEMO_OCR_SAMPLES["sts_photo"],
     )
+    if attachment_type == "part_photo" and filename:
+        low_fn = filename.lower()
+        if any(k in low_fn for k in ("disk", "disc", "диск", "rotor")):
+            sample_text = "Фото запчасти: тормозной диск (укажите VIN или Госномер РФ авто для точной сверки OEM)"
+        elif any(k in low_fn for k in ("filtr", "filter", "фильтр")):
+            sample_text = "Фото запчасти: масляный фильтр двигателя (укажите VIN или Госномер РФ для подбора резьбы и OEM)"
+        elif any(k in low_fn for k in ("svech", "plug", "spark")):
+            sample_text = "Фото запчасти: свечи зажигания (укажите VIN или Госномер РФ для подбора калильного числа)"
+        elif any(k in low_fn for k in ("stojk", "link", "рычаг", "suspension")):
+            sample_text = "Фото запчасти: стойки стабилизатора / подвеска (укажите VIN или Госномер РФ для точного OEM)"
+
     if filename:
         ids_from_name = extract_vehicle_identifiers(filename)
         sample_vin = ids_from_name["vin"] or (sample_vin or None)
         sample_frame = ids_from_name["frame"] or sample_frame
         sample_plate = ids_from_name["plate"] or sample_plate
 
+    extracted = "%s (%s)" % (sample_text, filename) if filename else sample_text
+    clues = extract_part_clues(extracted, filename=filename, attachment_type=attachment_type)
+    has_vehicle_id = bool(sample_vin or sample_frame or sample_plate)
+
     return {
         "ocr_source": "fallback_demo",
+        "attachment_type": attachment_type,
         "filename": filename,
-        "extracted_text": "%s (%s)" % (sample_text, filename) if filename else sample_text,
+        "extracted_text": extracted,
         "detected_vin": sample_vin or None,
         "detected_frame": sample_frame,
         "detected_plate": sample_plate,
-        "note": "Демо-шаблон OCR (загрузите фото СТС/ПТС/заказ-наряда >= 1 КБ для живого Yandex Vision OCR)",
+        "detected_part_name": clues["detected_part_name"],
+        "detected_articles": clues["detected_articles"],
+        "requires_vehicle_id": bool(attachment_type == "part_photo" and not has_vehicle_id),
+        "note": "Демо-шаблон OCR (загрузите фото СТС/ПТС/детали >= 1 КБ для живого GigaChat Vision / Yandex OCR)",
     }

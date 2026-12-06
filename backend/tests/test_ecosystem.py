@@ -1314,6 +1314,105 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertEqual(gar_menu.status_code, 200)
         self.assertIn("Мой Гараж и Баллы", gar_menu.json()["max_api_payload"]["text"])
 
+    def test_19_unified_omnibox_single_field_parsing(self) -> None:
+        # 1. Spaced Cyrillic RF plate inside single message -> Kia Rio IV
+        res_plate = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "К 412 МР 799 комплект ТО-60000 и передние колодки"},
+        )
+        self.assertEqual(res_plate.status_code, 200)
+        data_plate = res_plate.json()
+        self.assertEqual(data_plate["decoded_vehicle"]["brand"], "Kia")
+        self.assertEqual(data_plate["decoded_vehicle"]["vin"], "Z94K241BAKR148920")
+        self.assertEqual(data_plate["decoded_vehicle"]["parsed_from"], "plate_number")
+        self.assertEqual(len(data_plate["carts"]), 4)
+
+        # 2. Latin lookalike plate + urgent + B2B + city inside single message -> BMW X5 G05 + Zimmermann
+        res_bmw = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "A777OP777 передние диски и колодки срочно для СТО в Екатеринбурге"},
+        )
+        self.assertEqual(res_bmw.status_code, 200)
+        data_bmw = res_bmw.json()
+        self.assertEqual(data_bmw["decoded_vehicle"]["brand"], "BMW")
+        self.assertEqual(data_bmw["carts"][0]["profile_type"], "b2b")
+        self.assertIn("Екатеринбург", data_bmw["mcp_trace"][2]["result_summary"])
+        self.assertGreaterEqual(len(data_bmw["autonomous_replacements"]), 1)
+        self.assertEqual(data_bmw["autonomous_replacements"][0]["replacement_brand"], "Zimmermann Coat Z")
+
+        # 3. Truck plate + fleet quantity inside single message -> SITRAK, qty == 3
+        res_truck = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "Т904ОА196 осушитель WABCO и колодки SAF на 3 сцепки"},
+        )
+        self.assertEqual(res_truck.status_code, 200)
+        data_truck = res_truck.json()
+        self.assertEqual(data_truck["decoded_vehicle"]["brand"], "SITRAK")
+        self.assertEqual(data_truck["decoded_vehicle"]["vehicle_type"], "truck")
+        self.assertEqual(data_truck["carts"][0]["items"][0]["qty"], 3)
+
+        # 4. Pure OEM articles inside single message -> Kia Rio IV oil filter & pads (not Prius Frame)
+        res_art = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "26300-35505 и 58101-H0A10"},
+        )
+        self.assertEqual(res_art.status_code, 200)
+        data_art = res_art.json()
+        self.assertEqual(data_art["decoded_vehicle"]["brand"], "Kia")
+        self.assertIsNone(data_art["decoded_vehicle"].get("frame"))
+        oems = {line["oem_number"] for line in data_art["carts"][0]["items"]}
+        self.assertIn("26300-35505", oems)
+        self.assertIn("58101-H0A10", oems)
+
+    def test_20_part_photo_search_with_and_without_vehicle_id(self) -> None:
+        import base64
+
+        fake_img_b64 = base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 120).decode("ascii")
+
+        # 1. OCR on worn part photo without VIN -> requires_vehicle_id == True, detected_vin is None
+        ocr_res = self.client.post(
+            "/api/v1/agent/ocr-image",
+            json={
+                "filename": "worn_pads.jpg",
+                "mime_type": "image/jpeg",
+                "image_base64": fake_img_b64,
+                "attachment_type": "part_photo",
+            },
+        )
+        self.assertEqual(ocr_res.status_code, 200)
+        ocr_data = ocr_res.json()
+        self.assertTrue(ocr_data["requires_vehicle_id"])
+        self.assertIsNone(ocr_data["detected_vin"])
+        self.assertEqual(ocr_data["detected_part_name"], "Тормозные колодки")
+
+        # 2. Chat with part_photo + RF plate in single message -> verified_by_vehicle_id
+        chat_with_id = self.client.post(
+            "/api/v1/agent/chat",
+            json={
+                "attachment_type": "part_photo",
+                "attachment_text": "Фото запчасти: передние тормозные диски и колодки",
+                "message": "А777ОР777 · Тормозные диски и колодки (по фото детали)",
+            },
+        )
+        self.assertEqual(chat_with_id.status_code, 200)
+        data_ok = chat_with_id.json()
+        self.assertEqual(data_ok["decoded_vehicle"]["brand"], "BMW")
+        self.assertEqual(data_ok["decoded_vehicle"]["part_photo_fitment"], "verified_by_vehicle_id")
+        self.assertEqual(len(data_ok["carts"]), 4)
+
+        # 3. Chat with part_photo without VIN/plate -> approx warning in decoded_vehicle & assistant_message
+        chat_no_id = self.client.post(
+            "/api/v1/agent/chat",
+            json={
+                "attachment_type": "part_photo",
+                "message": "Тормозные колодки по фото",
+            },
+        )
+        self.assertEqual(chat_no_id.status_code, 200)
+        data_warn = chat_no_id.json()
+        self.assertIn("fitment_warning", data_warn["decoded_vehicle"])
+        self.assertIn("VIN или Госномер РФ авто не указан", data_warn["assistant_message"])
+
 
 if __name__ == "__main__":
     unittest.main()
