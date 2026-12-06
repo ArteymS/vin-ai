@@ -50,4 +50,27 @@ class PushNotificationService:
                     "deep_link": DeepLinkBuilder.payment_callback_url(order_id, is_mobile=True),
                 }
             )
+
+        max_identities = await db.fetch_all(
+            "SELECT external_user_id FROM channel_identities WHERE unified_user_id = ? AND channel = 'max'",
+            (unified_user_id,),
+        )
+        if max_identities:
+            from backend.channels.max_poller import max_poller
+
+            pin = "%04d" % ((sum(ord(c) for c in order_id) * 73) % 9000 + 1000)
+            push_text = "🔔 **%s**\n%s\n🔐 ПИН-код приёмки: `%s`" % (title, body, pin)
+            for ident in max_identities[:3]:
+                ext_id = str(ident["external_user_id"])
+                sent_live = await max_poller.send_order_push(ext_id, push_text, order_id)
+                dispatched.append(
+                    {
+                        "platform": "max",
+                        "recipient": ext_id,
+                        "mode": "live" if sent_live else "simulated",
+                        "order_id": order_id,
+                        "title": title,
+                        "body": body,
+                    }
+                )
         return dispatched

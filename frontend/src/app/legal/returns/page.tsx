@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Политика возврата, обмена и гарантии — ИП Шатрова В.И. | VIN.AI",
+  title: "Политика возврата, обмена и гарантии — ООО «ВИН.АИ Маркет» | VIN.AI",
   description:
     "Условия возврата новых и контрактных автозапчастей, порядок гарантийного возврата по заказ-наряду СТО и сроки возврата оплаты через ЮKassa.",
 };
@@ -18,7 +18,7 @@ export default function ReturnsPolicyPage() {
           Политика возврата, обмена и гарантии (VIN.AI)
         </h1>
         <p className="mt-1 text-xs text-vin-muted">
-          Продавец: ИП Шатрова Виктория Игоревна
+          Продавец: ООО «ВИН.АИ Маркет» (платформа VIN.AI)
         </p>
       </div>
 

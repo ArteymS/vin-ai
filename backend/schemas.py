@@ -43,6 +43,7 @@ class AgentChatRequest(BaseModel):
     quantity: int = Field(default=1, ge=1, le=50)
     channel: ChannelType = "web"
     unified_user_id: Optional[str] = None
+    session_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class MCPTraceStep(BaseModel):
@@ -150,6 +151,8 @@ class AgentChatResponse(BaseModel):
     engineering_specs: Optional[Dict[str, Any]] = None
     fitment_clarification: Optional[Dict[str, Any]] = None
     mileage_advisor: Optional[Dict[str, Any]] = None
+    context_inherited: bool = False
+    previous_query: Optional[str] = None
 
 
 class VehicleCreateRequest(BaseModel):

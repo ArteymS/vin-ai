@@ -28,6 +28,7 @@ from backend.security import (
     validate_mcp_endpoint_url,
 )
 from mcp_servers.adapters import get_suppliers_connector_status
+from mcp_servers.adapters.aggregator import ping_suppliers_live
 
 router = APIRouter(prefix="/integrations", tags=["1C & External MCP Connector"])
 
@@ -54,6 +55,16 @@ async def configure_runtime_llm(
 @router.get("/suppliers-status", summary="Статус прямых API-подключений оптовиков (Berg / Rossko / Armtek)")
 async def get_wholesalers_status() -> Dict[str, Any]:
     return get_suppliers_connector_status()
+
+
+@router.post("/suppliers/ping", summary="Проверить пинг и готовность боевых коннекторов Rossko / Армтек / Берг + кэш прайсов")
+async def ping_wholesalers_live() -> Dict[str, Any]:
+    ping_res = await ping_suppliers_live("W811/80")
+    cached_row = await db.fetch_one("SELECT COUNT(*) AS cnt FROM supplier_pricelist_cache")
+    ping_res["cached_skus_count"] = int((cached_row or {}).get("cnt") or 0)
+    ping_res["yookassa_mcp_ready"] = bool(orchestrator.yookassa_bridge.bearer_token)
+    ping_res["llm_info"] = get_active_llm_info()
+    return ping_res
 
 
 @router.get("/mcp-config", summary="Готовые конфиги подключения внешних MCP-клиентов (1С, Cursor, Claude, IDE)")

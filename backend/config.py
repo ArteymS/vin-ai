@@ -98,10 +98,19 @@ def get_settings() -> Settings:
     sqlite_override = (os.getenv("VINAI_SQLITE_PATH") or "").strip()
     sqlite_path = sqlite_override if sqlite_override else str(data_dir / "vinai.db")
     Path(sqlite_path).parent.mkdir(parents=True, exist_ok=True)
+    raw_frontend = os.getenv("FRONTEND_URL", "http://localhost:3000").strip()
+    if raw_frontend.startswith("http://vinai.space"):
+        raw_frontend = "https://" + raw_frontend[len("http://"):]
+    raw_return = os.getenv("YOOKASSA_RETURN_URL", "http://localhost:3000/orders").strip()
+    if raw_return.startswith("http://vinai.space"):
+        raw_return = "https://" + raw_return[len("http://"):]
+    raw_seller = os.getenv("SELLER_LEGAL_NAME", "ООО «ВИН.АИ Маркет»").strip()
+    if not raw_seller or "Шатров" in raw_seller:
+        raw_seller = "ООО «ВИН.АИ Маркет»"
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
         backend_port=int(os.getenv("BACKEND_PORT", "8000")),
-        frontend_url=os.getenv("FRONTEND_URL", "http://localhost:3000"),
+        frontend_url=raw_frontend,
         cors_origins=os.getenv(
             "CORS_ORIGINS",
             "http://localhost:3000,http://127.0.0.1:3000",
@@ -110,7 +119,7 @@ def get_settings() -> Settings:
         sqlite_path=sqlite_path,
         jwt_secret_key=os.getenv("JWT_SECRET_KEY", "vinai-dev-jwt-secret-change-in-prod"),
         jwt_access_ttl_minutes=int(os.getenv("JWT_ACCESS_TTL_MINUTES", "1440")),
-        seller_legal_name=os.getenv("SELLER_LEGAL_NAME", "ИП Шатрова Виктория Игоревна"),
+        seller_legal_name=raw_seller,
         seller_inn=os.getenv("SELLER_INN", "772439812011"),
         seller_ogrnip=os.getenv("SELLER_OGRNIP", "325774600123456"),
         yookassa_mcp_transport=os.getenv("YOOKASSA_MCP_TRANSPORT", "auto"),
@@ -124,7 +133,7 @@ def get_settings() -> Settings:
         yookassa_shop_id=os.getenv("YOOKASSA_SHOP_ID", ""),
         yookassa_secret_key=os.getenv("YOOKASSA_SECRET_KEY", ""),
         yookassa_webhook_secret=os.getenv("YOOKASSA_WEBHOOK_SECRET", ""),
-        yookassa_return_url=os.getenv("YOOKASSA_RETURN_URL", "http://localhost:3000/orders"),
+        yookassa_return_url=raw_return,
         mobile_deeplink_return_url=os.getenv("MOBILE_DEEPLINK_RETURN_URL", "vinai://payment/callback"),
         mcp_timeout_seconds=float(os.getenv("MCP_TIMEOUT_SECONDS", "8")),
         llm_provider=os.getenv("LLM_PROVIDER", "deterministic").strip().lower(),

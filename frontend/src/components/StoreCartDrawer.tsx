@@ -80,15 +80,81 @@ export function StoreCartDrawer() {
     clearCart,
     toggleFavorite,
     isFavorite,
+    promoCode,
+    promoDiscountRub,
+    promoLabel,
+    applyPromoCode,
+    clearPromoCode,
     buildCheckoutBundle,
   } = useStoreCart();
 
   const [tab, setTab] = useState<"cart" | "favorites">("cart");
   const [checkoutCart, setCheckoutCart] = useState<CartBundle | null>(null);
+  const [promoInput, setPromoInput] = useState(promoCode || "");
+  const [promoMsg, setPromoMsg] = useState<string | null>(null);
 
   if (!isOpen && !checkoutCart) return null;
 
-  const estimatedCashback = Math.max(10, Math.round(totalRub * 0.05));
+  const FREE_SHIPPING_THRESHOLD = 5000;
+  const finalPayableRub = Math.max(0, totalRub - promoDiscountRub);
+  const missingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - finalPayableRub);
+  const shippingPct = Math.min(100, Math.round((finalPayableRub / FREE_SHIPPING_THRESHOLD) * 100));
+  const estimatedCashback = Math.max(10, Math.round(finalPayableRub * 0.05));
+
+  const joinedNames = items.map((i) => i.name.toLowerCase()).join(" ");
+  const missingCompanions: StoreCartItem[] = [];
+  if (joinedNames.includes("масл") && !joinedNames.includes("фильтр")) {
+    missingCompanions.push(
+      {
+        id: "COMP-W811-Ros",
+        name: "Фильтр масляный MANN-FILTER W811/80",
+        brand: "MANN-FILTER",
+        article: "W811/80",
+        oem_number: "26300-35505",
+        qty: 1,
+        unit_price_rub: 790,
+        supplier: "Rossko ЦС Москва",
+        delivery_hours: 1.6,
+      },
+      {
+        id: "COMP-PLUG-RING",
+        name: "Уплотнительное кольцо сливной пробки",
+        brand: "Hyundai/Kia OEM",
+        article: "21513-23001",
+        oem_number: "21513-23001",
+        qty: 1,
+        unit_price_rub: 90,
+        supplier: "Armtek Москва",
+        delivery_hours: 1.6,
+      }
+    );
+  }
+  if (joinedNames.includes("диск") && !joinedNames.includes("колодк")) {
+    missingCompanions.push({
+      id: "COMP-PADS-SP1849",
+      name: "Колодки тормозные передние Sangsin Hi-Q",
+      brand: "Sangsin",
+      article: "SP1849",
+      oem_number: "58101-H0A00",
+      qty: 1,
+      unit_price_rub: 2390,
+      supplier: "Armtek Москва",
+      delivery_hours: 2.0,
+    });
+  }
+  if (joinedNames.includes("колодк") && !joinedNames.includes("смазк")) {
+    missingCompanions.push({
+      id: "COMP-TRW-PFG110",
+      name: "Смазка направляющих суппорта TRW PFG110",
+      brand: "TRW",
+      article: "PFG110",
+      oem_number: "PFG110",
+      qty: 1,
+      unit_price_rub: 390,
+      supplier: "Rossko ЦС Москва",
+      delivery_hours: 1.6,
+    });
+  }
 
   return (
     <>
@@ -146,6 +212,56 @@ export function StoreCartDrawer() {
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              {/* Free shipping threshold progress */}
+              {items.length > 0 ? (
+                <div className="rounded-xl border border-sky-400/30 bg-[#0A1120] p-3 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-sky-200">
+                      {missingForFreeShipping === 0
+                        ? "Бесплатная экспресс-доставка активирована ✓"
+                        : `До бесплатной доставки: ${missingForFreeShipping.toLocaleString("ru-RU")} ₽`}
+                    </span>
+                    <span className="font-mono text-[11px] text-emerald-300">{shippingPct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        missingForFreeShipping === 0 ? "bg-emerald-400" : "bg-sky-400"
+                      }`}
+                      style={{ width: `${shippingPct}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              {missingCompanions.length > 0 ? (
+                <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-xs space-y-2">
+                  <div className="font-semibold text-amber-200">
+                    ИИ-проверка комплектности узла: не забудьте при замене
+                  </div>
+                  {missingCompanions.map((comp) => (
+                    <div
+                      key={comp.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[#0A1120]/85 px-2.5 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-vin-text">{comp.name}</div>
+                        <div className="text-[10px] text-vin-muted">
+                          {comp.brand} · {comp.unit_price_rub.toLocaleString("ru-RU")} ₽ · {comp.delivery_hours} ч
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => addItem(comp)}
+                        className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-300"
+                      >
+                        + Доложить
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
               {activeVehicle ? (
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
                   <Car className="h-4 w-4 shrink-0 text-vin-success" />
@@ -314,6 +430,51 @@ export function StoreCartDrawer() {
 
             {items.length > 0 ? (
               <div className="border-t border-subtle bg-[#111C33] p-5 space-y-3">
+                {/* Promo code */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                      placeholder="Промокод: VINAI10 или GARAGE500"
+                      className="flex-1 rounded-lg border border-subtle bg-[#0A1120] px-2.5 py-1.5 font-mono text-xs text-vin-text placeholder:text-slate-500"
+                    />
+                    {promoDiscountRub > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearPromoCode();
+                          setPromoInput("");
+                          setPromoMsg("Промокод снят");
+                        }}
+                        className="rounded-lg border border-subtle bg-[#162442] px-2.5 py-1.5 text-[11px] text-red-300"
+                      >
+                        Сброс
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = applyPromoCode(promoInput);
+                          setPromoMsg(res.message);
+                        }}
+                        className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-vin-accent hover:text-slate-950"
+                      >
+                        Применить
+                      </button>
+                    )}
+                  </div>
+                  {promoMsg ? (
+                    <div
+                      className={`text-[11px] ${
+                        promoDiscountRub > 0 ? "text-emerald-300" : "text-amber-300"
+                      }`}
+                    >
+                      {promoMsg}
+                    </div>
+                  ) : null}
+                </div>
+
                 <div className="flex items-center justify-between text-[11px] text-emerald-300">
                   <span className="inline-flex items-center gap-1">
                     <ShieldCheck className="h-3.5 w-3.5" /> 100% VIN-гарантия · возврат без споров
@@ -325,9 +486,11 @@ export function StoreCartDrawer() {
 
                 <div className="flex items-end justify-between">
                   <div>
-                    <div className="text-xs text-vin-muted">Итого ({totalCount} товаров)</div>
+                    <div className="text-xs text-vin-muted">
+                      Итого ({totalCount} товаров){promoDiscountRub > 0 ? ` · скидка −${promoDiscountRub} ₽` : ""}
+                    </div>
                     <div className="text-2xl font-bold text-vin-text">
-                      {totalRub.toLocaleString("ru-RU")} ₽
+                      {finalPayableRub.toLocaleString("ru-RU")} ₽
                     </div>
                   </div>
                   <button

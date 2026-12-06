@@ -307,6 +307,7 @@ export function AiProcurementWorkbench({
   const [city] = useState(initialCity);
   const [platePreview, setPlatePreview] = useState<DecodedVehicle | null>(null);
   const [plateLookupLoading, setPlateLookupLoading] = useState(false);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [query, setQuery] = useState(() => [initialVin, initialQuery].filter(Boolean).join(" ").trim());
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [attachmentType, setAttachmentType] = useState<AttachmentType>("text");
@@ -416,6 +417,7 @@ export function AiProcurementWorkbench({
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: AgentChatResponse = await res.json();
       setResult(data);
+      setActiveSessionId(data.session_id || null);
       if (data.decoded_vehicle?.vehicle_type && !data.payment_analytics) {
         setVehicleType(data.decoded_vehicle.vehicle_type);
       }
@@ -614,11 +616,13 @@ export function AiProcurementWorkbench({
           urgency: effectiveUrgency,
           quantity: effectiveQty,
           channel: "web",
+          session_id: activeSessionId || undefined,
         }),
       });
       if (!res.ok) throw new Error(`Ошибка AI-ядра (${res.status})`);
       const data: AgentChatResponse = await res.json();
       setResult(data);
+      setActiveSessionId(data.session_id || null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка запроса к MCP-оркестратору");
     } finally {
@@ -1130,6 +1134,28 @@ export function AiProcurementWorkbench({
             </div>
           ) : null}
 
+          {activeSessionId && result?.decoded_vehicle?.brand && !result.payment_analytics ? (
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-[11px] text-sky-200">
+              <span className="inline-flex items-center gap-1.5">
+                <Link2 className="h-3.5 w-3.5 text-sky-400" />
+                <span>
+                  Память диалога активна: <b>{result.decoded_vehicle.brand} {result.decoded_vehicle.model}</b> — дописывайте уточнения без повторного ввода VIN
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSessionId(null);
+                  setResult(null);
+                  setQuery("");
+                }}
+                className="rounded-md border border-sky-400/35 bg-[#0A1120] px-2 py-0.5 text-[10px] font-semibold text-sky-300 hover:bg-sky-500/20"
+              >
+                Сбросить диалог
+              </button>
+            </div>
+          ) : null}
+
           {/* Live Auto-Detected Entity & Parameter Chips */}
           {parsed.vin ||
           parsed.frame ||
@@ -1518,6 +1544,31 @@ export function AiProcurementWorkbench({
                 <p className="whitespace-pre-line text-sm leading-relaxed text-vin-text">
                   {result.assistant_message.replace(/\*\*/g, "").replace(/`/g, "")}
                 </p>
+                {!result.payment_analytics ? (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+                      Уточнить диалог без ввода VIN:
+                    </span>
+                    {[
+                      "+ Добавь антифриз и щётки",
+                      "Замени колодки на керамику без пыли",
+                      "Пересчитай на 2 машины",
+                    ].map((followUp) => (
+                      <button
+                        key={followUp}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setQuery(followUp);
+                          void submitQuery(followUp);
+                        }}
+                        className="rounded-full border border-sky-400/35 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-200 transition hover:bg-vin-accent hover:text-slate-950"
+                      >
+                        {followUp}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 {result.llm_meta ? (
                   <div className="mt-2 rounded-xl border border-sky-400/25 bg-[#0A1120]/80 px-3 py-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">

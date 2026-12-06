@@ -25,6 +25,11 @@ interface StoreCartContextValue {
   clearCart: () => void;
   toggleFavorite: (item: StoreCartItem) => void;
   isFavorite: (article: string) => boolean;
+  promoCode: string;
+  promoDiscountRub: number;
+  promoLabel: string | null;
+  applyPromoCode: (code: string) => { ok: boolean; message: string };
+  clearPromoCode: () => void;
   buildCheckoutBundle: () => CartBundle;
 }
 
@@ -37,6 +42,9 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
   const [activeVehicle, setActiveVehicleState] = useState<GarageVehicle | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [promoCode, setPromoCode] = useState("");
+  const [promoLabel, setPromoLabel] = useState<string | null>(null);
+  const [promoMode, setPromoMode] = useState<"none" | "pct10" | "pct7" | "fixed500">("none");
 
   useEffect(() => {
     let savedVehId: string | null = null;
@@ -174,10 +182,55 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
+  const promoDiscountRub = useMemo(() => {
+    if (totalRub <= 0) return 0;
+    if (promoMode === "pct10") return Math.round(totalRub * 0.1);
+    if (promoMode === "pct7") return Math.round(totalRub * 0.07);
+    if (promoMode === "fixed500" && totalRub >= 2500) return 500;
+    return 0;
+  }, [totalRub, promoMode]);
+
+  const applyPromoCode = useCallback(
+    (rawCode: string): { ok: boolean; message: string } => {
+      const code = rawCode.trim().toUpperCase();
+      if (!code) return { ok: false, message: "Введите промокод (VINAI10, CLUB7 или GARAGE500)" };
+      if (code === "VINAI10" || code === "START10") {
+        setPromoCode(code);
+        setPromoMode("pct10");
+        setPromoLabel("Промокод −10%");
+        return { ok: true, message: "Применена скидка 10% по промокоду " + code };
+      }
+      if (code === "CLUB7") {
+        setPromoCode(code);
+        setPromoMode("pct7");
+        setPromoLabel("Клубная скидка −7%");
+        return { ok: true, message: "Применена клубная скидка 7%" };
+      }
+      if (code === "STO500" || code === "GARAGE500") {
+        if (totalRub < 2500) {
+          return { ok: false, message: "Промокод " + code + " действует от 2 500 ₽" };
+        }
+        setPromoCode(code);
+        setPromoMode("fixed500");
+        setPromoLabel("Промокод −500 ₽");
+        return { ok: true, message: "Скидка 500 ₽ применена!" };
+      }
+      return { ok: false, message: "Неизвестный промокод. Попробуйте VINAI10, CLUB7 или GARAGE500." };
+    },
+    [totalRub]
+  );
+
+  const clearPromoCode = useCallback(() => {
+    setPromoCode("");
+    setPromoLabel(null);
+    setPromoMode("none");
+  }, []);
+
   const buildCheckoutBundle = useCallback((): CartBundle => {
     const subtotal = Math.max(100, totalRub);
-    const vat = Math.round((subtotal * 5) / 105);
-    const perPart = Math.round(subtotal / 4);
+    const finalTotal = Math.max(100, subtotal - promoDiscountRub);
+    const vat = Math.round((finalTotal * 5) / 105);
+    const perPart = Math.round(finalTotal / 4);
     const maxHours = items.reduce((m, i) => Math.max(m, i.delivery_hours), 2);
     return {
       tier: "optimum",
@@ -189,11 +242,13 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
       recommended: true,
       warranty: "100% VIN-гарантия совместимости · 12–24 мес.",
       profile_type: "b2c",
-      pricing_mode_label: "Розничная цена (в т.ч. НДС 5%)",
+      pricing_mode_label: promoLabel
+        ? `Розничная цена (${promoLabel} · в т.ч. НДС 5%)`
+        : "Розничная цена (в т.ч. НДС 5%)",
       subtotal_rub: subtotal,
-      bundle_discount_rub: 0,
-      delivery_cost_rub: 0,
-      total_rub: subtotal,
+      bundle_discount_rub: promoDiscountRub,
+      delivery_cost_rub: finalTotal >= 5000 ? 0 : 290,
+      total_rub: finalTotal,
       vat_rate_pct: 5,
       vat_amount_rub: vat,
       labor_hours: 1.0,
@@ -225,7 +280,7 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
         is_upsell: false,
       })),
     };
-  }, [items, totalCount, totalRub, activeVehicle]);
+  }, [items, totalCount, totalRub, activeVehicle, promoDiscountRub, promoLabel]);
 
   const value = useMemo(
     () => ({
@@ -246,6 +301,11 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
       clearCart,
       toggleFavorite,
       isFavorite,
+      promoCode,
+      promoDiscountRub,
+      promoLabel,
+      applyPromoCode,
+      clearPromoCode,
       buildCheckoutBundle,
     }),
     [
@@ -266,6 +326,11 @@ export function StoreCartProvider({ children }: { children: React.ReactNode }) {
       clearCart,
       toggleFavorite,
       isFavorite,
+      promoCode,
+      promoDiscountRub,
+      promoLabel,
+      applyPromoCode,
+      clearPromoCode,
       buildCheckoutBundle,
     ]
   );

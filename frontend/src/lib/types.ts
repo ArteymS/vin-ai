@@ -249,6 +249,8 @@ export interface AgentChatResponse {
   engineering_specs?: EngineeringSpecs | null;
   fitment_clarification?: FitmentClarification | null;
   mileage_advisor?: MileageAdvisor | null;
+  context_inherited?: boolean;
+  previous_query?: string | null;
   llm_meta?: {
     provider: string;
     model: string;

@@ -1545,6 +1545,103 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertEqual(pdf_res.headers["content-type"], "application/pdf")
         self.assertTrue(pdf_res.content.startswith(b"%PDF"))
 
+    def test_23_wave5_multiturn_max_vinpass_and_diagnostics(self) -> None:
+        # 1. Neutral seller legal entity in health & invoice PDF
+        health = self.client.get("/api/v1/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertNotIn("Шатров", str(health.json().get("active_tenant") or ""))
+
+        # 2. Multi-turn conversational memory via session_id without re-entering plate/VIN
+        turn1 = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "А777ОР777 передние тормозные диски"},
+        )
+        self.assertEqual(turn1.status_code, 200)
+        d1 = turn1.json()
+        self.assertEqual(d1["decoded_vehicle"]["brand"], "BMW")
+        sid1 = d1["session_id"]
+
+        turn2 = self.client.post(
+            "/api/v1/agent/chat",
+            json={
+                "session_id": sid1,
+                "message": "добавь сюда антифриз и замени колодки на керамику без пыли",
+            },
+        )
+        self.assertEqual(turn2.status_code, 200)
+        d2 = turn2.json()
+        self.assertTrue(d2["context_inherited"])
+        self.assertEqual(d2["decoded_vehicle"]["brand"], "BMW")
+        self.assertGreaterEqual(len(d2["carts"][0]["items"]), 2)
+
+        # 3. Enriched MAX bot reply + B2B2C stolink callback
+        max_msg = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={
+                "update_type": "message_created",
+                "user_id": "max_w5_test_1",
+                "text": "К412МР799 ошибка P0302 троит",
+            },
+        )
+        self.assertEqual(max_msg.status_code, 200)
+        m_data = max_msg.json()
+        md_text = m_data["max_api_payload"]["text"]
+        self.assertIn("OBD-II", md_text)
+        self.assertIn("Шпаргалка ТО", md_text)
+        btn_payloads = [
+            b.get("payload", "")
+            for row in m_data["max_api_payload"]["attachments"][0]["payload"]["buttons"]
+            for b in row
+        ]
+        stolink_cb = next((p for p in btn_payloads if p.startswith("stolink:")), None)
+        self.assertIsNotNone(stolink_cb)
+
+        sto_cb_res = self.client.post(
+            "/api/v1/channels/max/webhook",
+            json={
+                "update_type": "message_callback",
+                "callback": {
+                    "callback_id": "cb_sto_1",
+                    "payload": stolink_cb,
+                    "user": {"user_id": "max_w5_test_1"},
+                },
+            },
+        )
+        self.assertEqual(sto_cb_res.status_code, 200)
+        self.assertIn("/pay/lnk_", sto_cb_res.json()["max_api_payload"]["text"])
+
+        # 4. VinPass PDF from Garage + Enriched Order Tracking + Distributor Ping + B2B Invoice PDF
+        vehs = self.client.get("/api/v1/garage/vehicles")
+        self.assertEqual(vehs.status_code, 200)
+        vid = vehs.json()[0]["id"]
+        vp = self.client.get(f"/api/v1/garage/vehicles/{vid}/vinpass-pdf")
+        self.assertEqual(vp.status_code, 200)
+        self.assertEqual(vp.headers["content-type"], "application/pdf")
+        self.assertTrue(vp.content.startswith(b"%PDF"))
+        self.assertGreater(len(vp.content), 1200)
+
+        orders = self.client.get("/api/v1/orders")
+        self.assertEqual(orders.status_code, 200)
+        oid = orders.json()[0]["id"]
+        trk = self.client.get(f"/api/v1/orders/{oid}/tracking")
+        self.assertEqual(trk.status_code, 200)
+        trk_data = trk.json()
+        self.assertIn("route_map", trk_data)
+        self.assertIn("progress_pct", trk_data["route_map"])
+        self.assertIn("packing_proof", trk_data)
+        self.assertIn("box_seal_code", trk_data["packing_proof"])
+
+        inv = self.client.get(f"/api/v1/orders/{oid}/invoice-pdf")
+        self.assertEqual(inv.status_code, 200)
+        self.assertTrue(inv.content.startswith(b"%PDF"))
+
+        ping = self.client.post("/api/v1/integrations/suppliers/ping")
+        self.assertEqual(ping.status_code, 200)
+        pdata = ping.json()
+        self.assertIn("berg", pdata["suppliers"])
+        self.assertIn("rossko", pdata["suppliers"])
+        self.assertIn("armtek", pdata["suppliers"])
+
 
 if __name__ == "__main__":
     unittest.main()

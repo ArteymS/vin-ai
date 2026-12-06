@@ -60,7 +60,7 @@ class MaxPollerManager:
                             "user_id": data.get("user_id"),
                             "name": data.get("first_name") or data.get("name") or "VIN.AI MAX Bot",
                             "username": uname,
-                            "url": ("https://max.ru/%s" % uname) if uname else "https://max.ru/vin_ai_bot",
+                            "url": ("https://max.ru/%s" % uname) if uname else "https://max.ru/se14862059_1_bot",
                         }
                         self.bot_info = info
                         self.last_error = None
@@ -126,6 +126,39 @@ class MaxPollerManager:
             "last_event_at": self.last_event_at,
             "last_error": self.last_error,
         }
+
+    async def send_order_push(self, external_user_id: str, text: str, order_id: str) -> bool:
+        """Send proactive status notification to a real numeric MAX user without blocking demo runs."""
+        token = (settings.max_bot_token or "").strip()
+        uid_clean = str(external_user_id or "").strip()
+        if not token or not uid_clean.isdigit():
+            return False
+
+        track_url = "%s/track/%s" % ((settings.frontend_url or "https://vinai.space").strip().rstrip("/"), order_id)
+        if track_url.startswith("http://vinai.space"):
+            track_url = "https://" + track_url[len("http://"):]
+        buttons: List[List[Dict[str, str]]] = [
+            [{"type": "callback", "text": "📦 Мои заказы и ПИН", "payload": "menu:orders"}]
+        ]
+        if track_url.startswith("https://"):
+            buttons.insert(0, [{"type": "link", "text": "🚚 Живой трекинг заказа", "url": track_url}])
+
+        payload = {
+            "text": text,
+            "format": "markdown",
+            "attachments": [{"type": "inline_keyboard", "payload": {"buttons": buttons}}],
+        }
+        try:
+            async with httpx.AsyncClient(timeout=6.0, verify=False, trust_env=False) as client:
+                resp = await client.post(
+                    "%s/messages" % self.active_base_url,
+                    headers={"Authorization": token},
+                    params={"user_id": int(uid_clean)},
+                    json=payload,
+                )
+                return resp.status_code == 200
+        except Exception:
+            return False
 
     async def _enrich_image_attachments(self, client: httpx.AsyncClient, upd: Dict[str, Any]) -> None:
         msg = upd.get("message") or {}

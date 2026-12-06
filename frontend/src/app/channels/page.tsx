@@ -22,10 +22,10 @@ const BOTS = [
   {
     id: "max" as const,
     name: "MAX Мессенджер",
-    handle: "@vin_ai_bot",
-    url: "https://max.ru/vin_ai_bot",
-    desc: "Фото СТС и заказ-нарядов, голосовые запросы, 4 корзины и мгновенная оплата ЮKassa СБП.",
-    badge: "Официальный адаптер MAX",
+    handle: "@se14862059_1_bot",
+    url: "https://max.ru/se14862059_1_bot",
+    desc: "Живой бот @se14862059_1_bot: фото СТС, OBD-II диагностика, шпаргалка ТО, ссылка клиенту СТО (+20%) и пуши об оплате СБП.",
+    badge: "Живой бот 24/7 (MAX API)",
   },
   {
     id: "telegram" as const,

@@ -6,6 +6,7 @@ Supports text, photo attachments (СТС, заказ-наряды), voice ASR tr
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, Dict, List
 
 from backend.agent_orchestrator import orchestrator
@@ -209,6 +210,8 @@ class MaxBotAdapter:
             out: Dict[str, Any]
             if cb_payload.startswith("pay:"):
                 out = await self._handle_payment_callback(cb_payload, external_user_id)
+            elif cb_payload.startswith("stolink:"):
+                out = await self._handle_sto_link_callback(cb_payload, external_user_id)
             elif cb_payload.startswith("check:"):
                 parts = cb_payload.split(":", 2)
                 pid = parts[1] if len(parts) > 1 else ""
@@ -340,8 +343,202 @@ class MaxBotAdapter:
             "max_api_payload": api_payload,
         }
 
+    async def _handle_sto_link_callback(self, cb_payload: str, external_user_id: str) -> Dict[str, Any]:
+        parts = cb_payload.split(":")
+        session_id = parts[1] if len(parts) > 1 else ""
+        tier = parts[2] if len(parts) > 2 else "optimum"
+        uid = await db.resolve_unified_user(channel=self.CHANNEL, external_user_id=external_user_id)
+        session = await db.get_chat_session(session_id)
+
+        selected_cart = None
+        vehicle_label = "Автомобиль клиента СТО"
+        city = "moskva"
+        if session:
+            carts = session.get("carts") or []
+            veh = session.get("decoded_vehicle") or {}
+            vehicle_label = "%s %s (%s)" % (veh.get("brand", "Авто"), veh.get("model", ""), veh.get("year", ""))
+            city = str(session.get("city") or "moskva")
+            selected_cart = next((c for c in carts if c.get("tier") == tier), carts[0] if carts else None)
+
+        raw_items = (selected_cart or {}).get("items") or [
+            {"name": "Комплект ТО VIN.AI", "brand": "VIN.AI", "article": "KIT-STO", "qty": 1, "unit_price_rub": 4950}
+        ]
+        markup_pct = 20.0
+        factor = 1.0 + markup_pct / 100.0
+        public_items: List[Dict[str, Any]] = []
+        wholesale_sum = 0
+        parts_client_sum = 0
+        for idx, it in enumerate(raw_items):
+            qty = max(1, int(it.get("qty") or 1))
+            wu = int(it.get("unit_price_rub") or 0)
+            cu = int(round((wu * factor) / 10.0) * 10)
+            wholesale_sum += wu * qty
+            parts_client_sum += cu * qty
+            is_rec = bool(it.get("is_upsell")) or (len(raw_items) >= 2 and idx == len(raw_items) - 1)
+            public_items.append(
+                {
+                    "name": it.get("name", "Запчасть"),
+                    "brand": it.get("brand", ""),
+                    "article": it.get("article", ""),
+                    "qty": qty,
+                    "unit_price_rub": cu,
+                    "line_total_rub": cu * qty,
+                    "wholesale_unit_rub": wu,
+                    "dvi_status": "recommended" if is_rec else "critical",
+                    "dvi_note": "Рекомендовано мастером при осмотре" if is_rec else "Критичный износ узла",
+                    "selected": True,
+                }
+            )
+        labor_cost_rub = int((selected_cart or {}).get("labor_estimate_rub") or 2400)
+        client_total = max(100, parts_client_sum + labor_cost_rub)
+        sto_profit = max(0, client_total - wholesale_sum)
+
+        link_id = "lnk_%s" % uuid.uuid4().hex[:10]
+        order_id = "ORD-STO-%s" % uuid.uuid4().hex[:4].upper()
+        base_url = (settings.frontend_url or "https://vinai.space").strip().rstrip("/")
+        if base_url.startswith("http://vinai.space"):
+            base_url = "https://" + base_url[len("http://"):]
+        public_url = "%s/pay/%s" % (base_url, link_id)
+
+        pay_res, _ = await orchestrator.yookassa_bridge.call_tool(
+            "create_yookassa_payment",
+            {
+                "order_id": order_id,
+                "amount_rub": client_total,
+                "payment_method": "sbp",
+                "idempotence_key": "max-stolink-%s" % link_id,
+                "description": "СТО Партнёр VIN.AI · %s" % vehicle_label,
+                "return_url": public_url,
+                "items": [{k: v for k, v in it.items() if k != "wholesale_unit_rub"} for it in public_items],
+                "channel": "b2b2c_link",
+            },
+        )
+        await db.create_order_with_payment(
+            order_id=order_id,
+            unified_user_id=uid,
+            payload={
+                "channel": self.CHANNEL,
+                "profile_type": "b2b",
+                "vehicle_type": (session or {}).get("vehicle_type") or "passenger",
+                "vehicle_label": "%s (Ссылка из MAX)" % vehicle_label,
+                "city": city,
+                "tier": tier,
+                "items": public_items,
+                "amount_rub": client_total,
+                "delivery_method": "Экспресс-курьер к подъёмнику СТО",
+                "delivery_eta": "1.6 ч",
+                "payment_method": "sbp",
+            },
+            payment_result=pay_res,
+        )
+        await db.create_sto_payment_link(
+            {
+                "link_id": link_id,
+                "order_id": order_id,
+                "payment_id": pay_res["payment_id"],
+                "unified_user_id": uid,
+                "sto_company_name": "СТО «ТехноБокс Сервис»",
+                "client_name": "Клиент СТО",
+                "client_phone": "+79990001122",
+                "vehicle_label": vehicle_label,
+                "wholesale_amount_rub": wholesale_sum,
+                "markup_percent": markup_pct,
+                "labor_cost_rub": labor_cost_rub,
+                "sto_profit_rub": sto_profit,
+                "client_total_rub": client_total,
+                "public_items": public_items,
+                "sbp_qr_data": pay_res.get("sbp_qr_data"),
+                "installments_per_part_rub": int(round(client_total / 4.0)),
+                "status": pay_res.get("status", "pending"),
+            }
+        )
+
+        text = (
+            "🔗 **Клиентская ссылка СТО сформирована (DVI + ЮKassa СБП)!**\n\n"
+            "• Авто: **%s**\n"
+            "• Сумма для клиента (запчасти +20%% + работа %s ₽): **%s ₽**\n"
+            "• Скрытая валовая прибыль СТО (клиент её не видит): **+%s ₽**\n"
+            "• Ссылка для пересылки клиенту в MAX/WhatsApp: %s"
+            % (vehicle_label, labor_cost_rub, client_total, sto_profit, public_url)
+        )
+        buttons: List[List[Dict[str, str]]] = []
+        if public_url.startswith("https://"):
+            buttons.append([{"type": "link", "text": "📲 Открыть смету клиента СТО", "url": public_url}])
+        buttons.append(
+            [
+                {
+                    "type": "callback",
+                    "text": "✅ Проверить оплату клиента",
+                    "payload": "check:%s:%s" % (pay_res.get("payment_id", ""), order_id),
+                }
+            ]
+        )
+        buttons.append(self._main_menu_row())
+        return {
+            "platform": "MAX",
+            "unified_user_id": uid,
+            "recipient_id": external_user_id,
+            "link_id": link_id,
+            "public_url": public_url,
+            "order_id": order_id,
+            "max_api_payload": {
+                "text": text,
+                "format": "markdown",
+                "attachments": [{"type": "inline_keyboard", "payload": {"buttons": buttons}}],
+            },
+        }
+
     def format_reply(self, gw_res: Dict[str, Any]) -> Dict[str, Any]:
         agent = gw_res["agent_response"]
+        text_parts: List[str] = [agent.assistant_message]
+        if getattr(agent, "obd2_diagnostics", None):
+            diag_lines = ["🩺 **OBD-II диагностика (ИИ Fix Finder):**"]
+            for diag in agent.obd2_diagnostics[:2]:
+                causes = diag.get("causes") or []
+                top_cause = causes[0] if causes else {}
+                diag_lines.append(
+                    "• `%s` — %s (вероятная причина: %s · %s%%)"
+                    % (
+                        diag.get("code"),
+                        diag.get("title"),
+                        top_cause.get("part", "проверка узла"),
+                        top_cause.get("probability_pct", 60),
+                    )
+                )
+            text_parts.append("\n".join(diag_lines))
+
+        if getattr(agent, "engineering_specs", None):
+            sp = agent.engineering_specs
+            text_parts.append(
+                "🔧 **Шпаргалка ТО:** масло %s (%s л) · сливная пробка %s · колёсные гайки %s"
+                % (
+                    sp.get("oil_viscosity", "5W-30"),
+                    sp.get("oil_capacity_l", 4.0),
+                    sp.get("drain_plug_torque_nm", "35 Н·м"),
+                    sp.get("wheel_torque_nm", "110 Н·м"),
+                )
+            )
+
+        opt_cart = next((c for c in agent.carts if c.tier == "optimum"), None)
+        if opt_cart and getattr(opt_cart, "oes_advisor", None):
+            oes = opt_cart.oes_advisor or {}
+            text_parts.append(
+                "🏭 **Совет конвейера (OES):** %s — экономия **%s ₽** (%s%%) vs OEM-упаковки"
+                % (
+                    oes.get("conveyor_supplier") or "Tier-1 OES",
+                    oes.get("savings_rub", 0),
+                    oes.get("savings_pct", 0),
+                )
+            )
+
+        checkpoints = (getattr(agent, "mileage_advisor", None) or {}).get("checkpoints") or []
+        if checkpoints:
+            top_cp = checkpoints[0]
+            text_parts.append(
+                "⚠️ **Ресурсный совет (%s):** %s — %s"
+                % (top_cp.get("interval", "ТО"), top_cp.get("title", ""), top_cp.get("why", ""))
+            )
+
         buttons: List[List[Dict[str, str]]] = []
         for cart in agent.carts:
             buttons.append(
@@ -350,6 +547,16 @@ class MaxBotAdapter:
                         "type": "callback",
                         "text": "Оплатить «%s» · %s ₽ (ЮKassa)" % (cart.title, cart.total_rub),
                         "payload": "pay:%s:%s" % (agent.session_id, cart.tier),
+                    }
+                ]
+            )
+        if agent.carts:
+            buttons.append(
+                [
+                    {
+                        "type": "callback",
+                        "text": "🔗 Ссылка клиенту СТО (+20% маржи · DVI)",
+                        "payload": "stolink:%s:optimum" % agent.session_id,
                     }
                 ]
             )
@@ -377,7 +584,7 @@ class MaxBotAdapter:
         buttons.append(self._main_menu_row())
 
         api_payload: Dict[str, Any] = {
-            "text": agent.assistant_message,
+            "text": "\n\n".join(text_parts),
             "format": "markdown",
             "attachments": [
                 {

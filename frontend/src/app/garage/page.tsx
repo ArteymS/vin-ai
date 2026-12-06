@@ -7,6 +7,7 @@ import {
   Bike,
   Car,
   CheckCircle2,
+  FileText,
   Gauge,
   History,
   Pause,
@@ -674,23 +675,32 @@ export default function GaragePage() {
                 ) : null}
               </div>
 
-              <div className="mt-4 pt-3 border-t border-subtle flex flex-col gap-2 sm:flex-row">
+              <div className="mt-4 pt-3 border-t border-subtle flex flex-wrap gap-2">
                 <Link
                   href={`/?vin=${encodeURIComponent(v.vin_or_frame)}&segment=${v.vehicle_type}&profile=${
                     v.vehicle_type === "truck" ? "b2b" : "b2c"
                   }&q=${encodeURIComponent(`Плановое ТО и расходники для ${v.brand} ${v.model}`)}`}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500/15 px-4 py-2.5 text-xs font-semibold text-sky-300 ring-1 ring-sky-400/35 transition hover:bg-vin-accent hover:text-slate-950"
+                  className="flex flex-1 min-w-[170px] items-center justify-center gap-2 rounded-xl bg-sky-500/15 px-3 py-2.5 text-xs font-semibold text-sky-300 ring-1 ring-sky-400/35 transition hover:bg-vin-accent hover:text-slate-950"
                 >
                   <Sparkles className="h-4 w-4" />
-                  <span>Быстрый подбор ТО в 1 клик</span>
+                  <span>Быстрый подбор ТО</span>
                 </Link>
+                <a
+                  href={`/api/v1/garage/vehicles/${encodeURIComponent(v.id)}/vinpass-pdf`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  <span>Паспорт VinPass (PDF)</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => handleCreateSubscription(v)}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-subtle bg-[#162442] px-3 py-2.5 text-xs font-semibold text-vin-text hover:border-sky-400"
                 >
                   <Repeat className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Автоподписка ТО</span>
+                  <span>Автоподписка</span>
                 </button>
               </div>
             </div>

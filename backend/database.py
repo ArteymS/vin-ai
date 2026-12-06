@@ -649,6 +649,17 @@ class DatabaseManager:
             ),
         )
 
+    async def get_chat_session(self, session_id: str) -> Optional[Dict[str, Any]]:
+        if not session_id:
+            return None
+        row = await self.fetch_one("SELECT * FROM chat_sessions WHERE id = ?", (session_id,))
+        if not row:
+            return None
+        out = dict(row)
+        out["decoded_vehicle"] = json.loads(out.pop("decoded_vehicle_json", "{}") or "{}")
+        out["carts"] = json.loads(out.pop("carts_json", "[]") or "[]")
+        return out
+
     async def create_order_with_payment(
         self,
         order_id: str,
@@ -1111,18 +1122,24 @@ class DatabaseManager:
         if not row:
             await self._seed_tenant_if_empty()
             row = await self.fetch_one("SELECT * FROM tenant_settings WHERE id = ?", ("default",))
-        return row or {
-            "id": "default",
-            "company_name": settings.seller_legal_name,
-            "inn": settings.seller_inn,
-            "ogrnip": settings.seller_ogrnip,
-            "city": "moskva",
-            "b2b_markup_pct": 8.0,
-            "b2c_markup_pct": 14.0,
-            "min_profit_rub": 400,
-            "yookassa_mcp_url": settings.yookassa_mcp_url or "https://mcp.yookassa.ru",
-            "llm_provider": settings.llm_provider,
-        }
+        out = dict(
+            row
+            or {
+                "id": "default",
+                "company_name": settings.seller_legal_name,
+                "inn": settings.seller_inn,
+                "ogrnip": settings.seller_ogrnip,
+                "city": "moskva",
+                "b2b_markup_pct": 8.0,
+                "b2c_markup_pct": 14.0,
+                "min_profit_rub": 400,
+                "yookassa_mcp_url": settings.yookassa_mcp_url or "https://mcp.yookassa.ru",
+                "llm_provider": settings.llm_provider,
+            }
+        )
+        if not str(out.get("company_name") or "").strip() or "Шатров" in str(out.get("company_name") or ""):
+            out["company_name"] = "ООО «ВИН.АИ Маркет»"
+        return out
 
     async def upsert_tenant_settings(self, data: Dict[str, Any]) -> Dict[str, Any]:
         now = _now_iso()

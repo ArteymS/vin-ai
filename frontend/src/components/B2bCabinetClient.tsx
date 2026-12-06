@@ -91,6 +91,20 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
     tools?: Array<{ name: string }>;
   } | null>(null);
   const [tenantBusy, setTenantBusy] = useState(false);
+  const [supplierStatus, setSupplierStatus] = useState<{
+    mode: string;
+    suppliers: Record<string, { configured: boolean; protocol: string; env_vars: string[] }>;
+  } | null>(null);
+  const [supplierPing, setSupplierPing] = useState<{
+    mode: string;
+    cached_skus_count: number;
+    yookassa_mcp_ready: boolean;
+    suppliers: Record<
+      string,
+      { key: string; configured: boolean; reachable: boolean; mode: string; offers_count: number; latency_ms: number; protocol: string; env_vars: string[]; error?: string }
+    >;
+  } | null>(null);
+  const [pingBusy, setPingBusy] = useState(false);
 
   useEffect(() => {
     fetch("/api/v1/b2b/dashboard")
@@ -104,6 +118,10 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
     fetch("/api/v1/integrations/mcp-config")
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => c && setMcpConfig(c))
+      .catch(() => undefined);
+    fetch("/api/v1/integrations/suppliers-status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => s && setSupplierStatus(s))
       .catch(() => undefined);
     fetch("/api/v1/integrations/tenant-config")
       .then((r) => (r.ok ? r.json() : null))
@@ -145,6 +163,18 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
       }
     } finally {
       setTenantBusy(false);
+    }
+  }
+
+  async function handlePingSuppliers() {
+    setPingBusy(true);
+    try {
+      const res = await fetch("/api/v1/integrations/suppliers/ping", { method: "POST" });
+      if (res.ok) {
+        setSupplierPing(await res.json());
+      }
+    } finally {
+      setPingBusy(false);
     }
   }
 
@@ -300,11 +330,28 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
         </div>
       </section>
 
-      {/* Connected wholesalers table */}
-      <section className="vin-card p-5">
-        <h2 className="mb-3 text-base font-bold text-vin-text">
-          Подключённые оптовые склады в едином окне
-        </h2>
+      {/* Connected wholesalers table + 1-click Live Connector Diagnostics */}
+      <section className="vin-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-vin-text">
+              Подключённые оптовые склады и диагностика боевых API
+            </h2>
+            <p className="text-xs text-vin-muted">
+              Режим дистрибьюторов: <b className="text-sky-300">{(supplierPing || supplierStatus)?.mode || "catalog + api"}</b>
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={pingBusy}
+            onClick={() => void handlePingSuppliers()}
+            className="inline-flex items-center gap-2 rounded-xl border border-sky-400/45 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-vin-accent hover:text-slate-950 disabled:opacity-60"
+          >
+            {pingBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+            <span>{pingBusy ? "Пинг складов..." : "Проверить пинг поставщиков в 1 клик"}</span>
+          </button>
+        </div>
+
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {(data?.connected_wholesalers || []).map((w) => (
             <div key={w.name} className="rounded-xl border border-subtle bg-[#0A1120] p-3.5">
@@ -321,6 +368,46 @@ export function B2bCabinetClient({ cityName = "Москва", citySlug = "moskva
             </div>
           ))}
         </div>
+
+        {supplierPing ? (
+          <div className="rounded-xl border border-emerald-500/35 bg-[#0A1120] p-4 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-emerald-300">
+                Результаты live-диагностики (Rossko · Армтек · Берг)
+              </span>
+              <span className="font-mono text-[11px] text-vin-muted">
+                Кэш БД прайсов: {supplierPing.cached_skus_count} SKU · ЮKassa MCP:{" "}
+                {supplierPing.yookassa_mcp_ready ? "LIVE ✓" : "Sandbox"}
+              </span>
+            </div>
+            <div className="grid gap-2.5 md:grid-cols-3">
+              {Object.values(supplierPing.suppliers).map((s) => (
+                <div key={s.key} className="rounded-lg border border-subtle bg-[#111C33] p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold uppercase text-vin-text">{s.key}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        s.configured && s.reachable
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : "bg-sky-500/15 text-sky-200"
+                      }`}
+                    >
+                      {s.configured ? (s.reachable ? "LIVE API" : "Ошибка") : "Каталог + кэш БД"}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-vin-muted">
+                    {s.protocol} · {s.latency_ms} мс · {s.offers_count} откликов
+                  </div>
+                  {!s.configured && s.env_vars?.length ? (
+                    <div className="mt-1 font-mono text-[10px] text-amber-300">
+                      Для LIVE: {s.env_vars.join(", ")}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {/* Work order scanner */}

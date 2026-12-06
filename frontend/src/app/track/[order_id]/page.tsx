@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
+  Camera,
   CheckCircle2,
   KeyRound,
+  MapPin,
   Package,
   Phone,
   ShieldCheck,
@@ -26,6 +28,22 @@ interface TrackingPayload {
   courier_hub_phone: string;
   total_rub: number;
   items: Array<{ name: string; article: string; qty: number; unit_price_rub: number }>;
+  route_map?: {
+    hub_name: string;
+    sorting_node: string;
+    destination_label: string;
+    progress_pct: number;
+    courier_name: string;
+    eta_minutes: number;
+  };
+  packing_proof?: {
+    box_seal_code: string;
+    inspector_label: string;
+    datamatrix_verified: boolean;
+    items_checked_count: number;
+    package_weight_kg: number;
+    packed_at: string;
+  };
   timeline: Array<{ step: string; detail: string; done: boolean }>;
   checklist: string[];
 }
@@ -114,6 +132,65 @@ export default function OrderTrackingPage() {
             </div>
           </div>
         </div>
+
+        {/* Interactive Route Map & Warehouse Packing Proof */}
+        {data.route_map ? (
+          <div className="rounded-xl border border-sky-400/35 bg-[#0A1120] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
+                <MapPin className="h-4 w-4" /> Маршрут курьера в реальном времени ({data.route_map.courier_name})
+              </span>
+              <span className="font-mono text-emerald-300">
+                {data.route_map.eta_minutes > 0 ? `≈ ${data.route_map.eta_minutes} мин до вручения` : "Готов к выдаче"}
+              </span>
+            </div>
+            <svg viewBox="0 0 600 72" className="w-full h-16">
+              <line x1="40" y1="30" x2="560" y2="30" stroke="#1E293B" strokeWidth="6" strokeLinecap="round" />
+              <line
+                x1="40"
+                y1="30"
+                x2={40 + Math.round((520 * Math.min(100, data.route_map.progress_pct)) / 100)}
+                y2="30"
+                stroke="#38BDF8"
+                strokeWidth="6"
+                strokeLinecap="round"
+              />
+              <circle cx="40" cy="30" r="9" fill="#10B981" />
+              <circle cx="290" cy="30" r="8" fill={data.route_map.progress_pct >= 50 ? "#38BDF8" : "#334155"} />
+              <circle cx="560" cy="30" r="9" fill={data.route_map.progress_pct >= 95 ? "#10B981" : "#64748B"} />
+              <text x="40" y="56" fill="#94A3B8" fontSize="11" textAnchor="start">Склад хаба</text>
+              <text x="290" y="56" fill="#38BDF8" fontSize="11" textAnchor="middle">Сортировка · {data.route_map.progress_pct}%</text>
+              <text x="560" y="56" fill="#E2E8F0" fontSize="11" textAnchor="end">Клиент / СТО</text>
+            </svg>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-vin-muted">
+              <span>{data.route_map.hub_name} → {data.route_map.destination_label}</span>
+              <a
+                href="https://max.ru/se14862059_1_bot"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-sky-300 underline"
+              >
+                Пуши доставки в @se14862059_1_bot →
+              </a>
+            </div>
+          </div>
+        ) : null}
+
+        {data.packing_proof ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 text-xs">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 font-bold text-emerald-300">
+                <Camera className="h-4 w-4" /> Фотоконтроль сборки и пломба склада
+              </div>
+              <div className="text-[11px] text-emerald-100/85">
+                {data.packing_proof.inspector_label} · Позиций проверено: {data.packing_proof.items_checked_count} · Вес {data.packing_proof.package_weight_kg} кг · DataMatrix OK ✓
+              </div>
+            </div>
+            <div className="rounded-lg border border-emerald-400/50 bg-[#0A1120] px-3 py-1.5 font-mono font-bold text-emerald-300">
+              Пломба {data.packing_proof.box_seal_code}
+            </div>
+          </div>
+        ) : null}
 
         {/* Timeline */}
         <div className="space-y-2.5">

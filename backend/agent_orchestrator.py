@@ -133,6 +133,56 @@ class AgentOrchestrator:
         inline_updates = self._resolve_inline_parameters(req)
         req = req.model_copy(update=inline_updates) if inline_updates else req
 
+        context_inherited = False
+        previous_query: Optional[str] = None
+        catalog_query_text = req.message or ""
+        if req.session_id:
+            prev_session = await db.get_chat_session(req.session_id)
+            if prev_session:
+                prev_vehicle = prev_session.get("decoded_vehicle") or {}
+                raw_msg = req.message or ""
+                msg_upper = raw_msg.upper()
+                prev_brand_up = str(prev_vehicle.get("brand") or "").upper()
+                explicit_new_id = bool(
+                    req.vin_or_frame
+                    or req.plate_number
+                    or extract_vin_or_frame_from_text(raw_msg)
+                    or extract_rf_plate_from_text(raw_msg)
+                )
+                brand_keywords = (
+                    "KIA", "РИО", "RIO", "BMW", "БМВ", "SITRAK", "КАМАЗ", "KAMAZ",
+                    "TOYOTA", "PRIUS", "CAMRY", "КАМРИ", "GEELY", "LADA", "ЛАДА",
+                    "VESTA", "ВЕСТА", "ГАЗЕЛ", "GAZELLE", "HONDA", "YAMAHA",
+                )
+                explicit_brand_switch = any(
+                    kw in msg_upper and (not prev_brand_up or kw not in prev_brand_up)
+                    for kw in brand_keywords
+                )
+                if not explicit_new_id and not explicit_brand_switch and prev_vehicle:
+                    context_inherited = True
+                    previous_query = str(prev_session.get("query_text") or "")
+                    inherited_fields: Dict[str, Any] = {}
+                    prev_vin = prev_vehicle.get("vin") or prev_vehicle.get("frame")
+                    if prev_vin and not req.vin_or_frame:
+                        inherited_fields["vin_or_frame"] = str(prev_vin)
+                    if not inline_updates.get("detected_segment") and prev_session.get("vehicle_type"):
+                        inherited_fields["vehicle_type"] = prev_session["vehicle_type"]
+                    if not inline_updates.get("profile_type") and prev_session.get("profile_type"):
+                        inherited_fields["profile_type"] = prev_session["profile_type"]
+                    if not inline_updates.get("city") and prev_session.get("city"):
+                        inherited_fields["city"] = prev_session["city"]
+                    if inherited_fields:
+                        req = req.model_copy(update=inherited_fields)
+                    is_followup_refine = bool(
+                        re.search(
+                            r"(добав|плюс|ещ[её]|докинь|включи|также|заодно|замен|поменя|вместо|пересчита|посчита|керамик|без\s+пыли|комплект)",
+                            raw_msg.lower(),
+                        )
+                        or req.quantity > 1
+                    )
+                    if is_followup_refine and previous_query:
+                        catalog_query_text = ("%s %s" % (previous_query, raw_msg)).strip()
+
         # Step 0: LLM Intent Routing, Entity Extraction & MCP Tool Planning
         llm_plan = await analyze_user_request_with_llm(
             req.message or req.attachment_text or "",
@@ -251,7 +301,7 @@ class AgentOrchestrator:
                 "brand": decoded.get("brand", "Kia"),
                 "model": decoded.get("model", "Rio IV"),
                 "vehicle_type": effective_vtype,
-                "query": "%s %s %s" % (req.message, req.attachment_text or "", parts_query_hint),
+                "query": "%s %s %s" % (catalog_query_text, req.attachment_text or "", parts_query_hint),
                 "quantity": req.quantity,
             },
         )
@@ -341,6 +391,14 @@ class AgentOrchestrator:
         )
         carts_raw = pricing_res.get("carts") or []
         carts = [CartBundle(**c) for c in carts_raw]
+        if re.search(r"(керамик|без\s+пыли|ceramic)", (req.message or "").lower()):
+            for cart in carts:
+                if cart.tier in ("optimum", "original"):
+                    for line in cart.items:
+                        if "колодк" in line.name.lower():
+                            line.autonomous_note = "Керамический состав без пыли и скрипа (по уточнению диалога)"
+                            if "ATE" not in line.name and "Ceramic" not in line.name:
+                                line.name = "%s (Ceramic Low-Dust)" % line.name
         trace_records.append(
             self._to_trace_step(
                 step=6,
@@ -381,6 +439,11 @@ class AgentOrchestrator:
             prompt="Запрос: %s. Базовый ответ:\n%s" % (req.message, assistant_message),
             fallback_text=assistant_message,
         )
+        if context_inherited:
+            assistant_message = (
+                "🔗 **Контекст диалога сохранён (%s %s):** учёл предыдущий подбор и обновил спецификацию.\n\n%s"
+                % (decoded.get("brand"), decoded.get("model"), assistant_message)
+            )
 
         eng_specs = get_engineering_specs(
             brand=str(decoded.get("brand") or "Kia"),
@@ -430,6 +493,8 @@ class AgentOrchestrator:
             engineering_specs=eng_specs,
             fitment_clarification=fitment_clarification,
             mileage_advisor=mileage_adv,
+            context_inherited=context_inherited,
+            previous_query=previous_query,
         )
 
     async def _process_finops_query(

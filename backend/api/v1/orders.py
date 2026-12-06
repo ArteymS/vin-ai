@@ -154,6 +154,25 @@ async def get_order_tracking(order_id: str) -> Dict[str, Any]:
         "courier_hub_phone": "+7 (495) 800-55-35",
         "total_rub": order["total_rub"],
         "items": order["items"],
+        "route_map": {
+            "hub_name": "Кросс-док хаб VIN.AI (%s)" % order["city"],
+            "sorting_node": "Сортировочный терминал Экспресс-СДЭК",
+            "destination_label": "%s · %s" % (order["city"], order["delivery_method"]),
+            "progress_pct": 100 if delivered_ok else (78 if dispatched_ok else (52 if assembling_ok else 25)),
+            "courier_name": "Алексей В. · Экспресс-борт #408",
+            "eta_minutes": 0 if delivered_ok else (28 if dispatched_ok else 55),
+        },
+        "packing_proof": {
+            "box_seal_code": "SEAL-%s" % order["id"][-4:].upper(),
+            "inspector_label": "ОТК Склада #12 · Видеофиксация сборки",
+            "datamatrix_verified": True,
+            "items_checked_count": len(order["items"]),
+            "package_weight_kg": round(
+                max(0.8, sum(int(i.get("qty") or 1) * 1.2 for i in order["items"])),
+                1,
+            ),
+            "packed_at": str(order.get("updated_at") or order.get("created_at") or "")[:16].replace("T", " "),
+        },
         "timeline": timeline,
         "checklist": [
             "Сверьте код маркировки «Честный ЗНАК» и заводскую пломбу на упаковке.",

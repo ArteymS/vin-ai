@@ -9,7 +9,7 @@ export function Footer() {
           <div className="space-y-1 text-xs text-vin-muted">
             <div className="flex items-center gap-2 font-semibold text-vin-text">
               <ShieldCheck className="h-4 w-4 text-vin-accent-bright" />
-              <span>VIN.AI · Продавец: ИП Шатрова Виктория Игоревна</span>
+              <span>VIN.AI · Платформа ООО «ВИН.АИ Маркет»</span>
             </div>
             <p>
               УСН «Доходы минус расходы» + НДС 5% · Оплата через ЮKassa (СБП, карты Мир, По частям, B2B-счёт с УПД ЭДО, чек 54-ФЗ)

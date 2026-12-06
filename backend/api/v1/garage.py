@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from backend.agent_orchestrator import orchestrator
 from backend.database import db
+from backend.pdf_invoice import generate_vinpass_pdf
 from backend.schemas import (
     GarageAutoDecodeRequest,
     ReferralClaimRequest,
@@ -95,3 +96,34 @@ async def claim_garage_referral(
     unified_user_id: str = Depends(get_optional_user_id),
 ) -> Dict[str, Any]:
     return await db.claim_referral_bonus(unified_user_id=unified_user_id, friend_contact=req.friend_contact)
+
+
+@router.get(
+    "/vehicles/{vehicle_id}/vinpass-pdf",
+    summary="Скачать цифровой паспорт обслуживания ТС VinPass (PDF) для перепродажи и автопарка",
+)
+async def download_vehicle_vinpass_pdf(vehicle_id: str) -> Response:
+    import json as _json
+
+    row = await db.fetch_one("SELECT * FROM vehicles WHERE id = ?", (vehicle_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Автомобиль не найден")
+    veh = dict(row)
+    veh["history"] = _json.loads(veh.pop("history_json", "[]") or "[]")
+    veh["maintenance_forecast"] = db._compute_maintenance_forecast(veh)
+
+    all_orders = await db.list_orders(unified_user_id=veh["unified_user_id"])
+    brand_low = str(veh.get("brand") or "").lower()
+    matched_orders = [o for o in all_orders if brand_low and brand_low in str(o.get("vehicle_label") or "").lower()]
+    if not matched_orders:
+        matched_orders = all_orders[:5]
+
+    tenant = await db.get_tenant_settings()
+    seller_name = str((tenant or {}).get("company_name") or "ООО «ВИН.АИ Маркет»")
+    pdf_bytes = generate_vinpass_pdf(veh, matched_orders, seller_name=seller_name)
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "", vehicle_id) or "vehicle"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="VinPass-%s.pdf"' % safe_id},
+    )

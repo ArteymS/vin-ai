@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Политика конфиденциальности (152-ФЗ) — ИП Шатрова В.И. | VIN.AI",
+  title: "Политика конфиденциальности (152-ФЗ) — ООО «ВИН.АИ Маркет» | VIN.AI",
   description: "Политика обработки персональных данных пользователей платформы VIN.AI по 152-ФЗ.",
 };
 
@@ -17,7 +17,7 @@ export default function PrivacyPolicyPage() {
           Политика обработки персональных данных (VIN.AI)
         </h1>
         <p className="mt-1 text-xs text-vin-muted">
-          Оператор: ИП Шатрова Виктория Игоревна
+          Оператор: ООО «ВИН.АИ Маркет» (платформа VIN.AI)
         </p>
       </div>
 

@@ -1,4 +1,4 @@
-"""Russian B2B PDF Invoice generator (ИП Шатрова Виктория Игоревна · УСН Д−Р + НДС 5%)."""
+"""Russian B2B PDF Invoice, STO DVI Estimate & VinPass Digital Service Book generator (УСН Д−Р + НДС 5%)."""
 
 from __future__ import annotations
 
@@ -101,7 +101,8 @@ def generate_b2b_invoice_pdf(order: Dict[str, Any]) -> bytes:
     )
     elements.append(Spacer(1, 4 * mm))
 
-    seller_name = str(order.get("seller_legal_name") or settings.seller_legal_name or "ИП Шатрова Виктория Игоревна")
+    raw_seller = str(order.get("seller_legal_name") or settings.seller_legal_name or "ООО «ВИН.АИ Маркет»")
+    seller_name = "ООО «ВИН.АИ Маркет»" if "Шатров" in raw_seller else raw_seller
     seller_inn = str(order.get("seller_inn") or settings.seller_inn or "772439812011")
     seller_ogrnip = str(order.get("seller_ogrnip") or settings.seller_ogrnip or "325774600123456")
 
@@ -344,6 +345,212 @@ def generate_sto_client_estimate_pdf(link: Dict[str, Any]) -> bytes:
             "100%% гарантия совместимости по VIN и чек 54-ФЗ через ЮKassa."
             % "{:,}".format(per_part).replace(",", " "),
             normal_style,
+        )
+    )
+    doc.build(elements)
+    return buf.getvalue()
+
+
+def generate_vinpass_pdf(
+    vehicle: Dict[str, Any],
+    orders: List[Dict[str, Any]],
+    seller_name: str = "ООО «ВИН.АИ Маркет»",
+) -> bytes:
+    """Render a verified VinPass Digital Service Book PDF for vehicle resale and fleet auditing."""
+    font_name = _ensure_cyrillic_font()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=16 * mm,
+        rightMargin=16 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+    )
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "VpTitle",
+        parent=styles["Heading2"],
+        fontName=font_name,
+        fontSize=14,
+        leading=18,
+        textColor=colors.HexColor("#0A1120"),
+    )
+    section_style = ParagraphStyle(
+        "VpSection",
+        parent=styles["Heading3"],
+        fontName=font_name,
+        fontSize=11,
+        leading=14,
+        textColor=colors.HexColor("#0284C7"),
+    )
+    small_style = ParagraphStyle(
+        "VpSmall",
+        parent=styles["Normal"],
+        fontName=font_name,
+        fontSize=8.5,
+        leading=11.5,
+        textColor=colors.HexColor("#334155"),
+    )
+
+    vin_val = str(vehicle.get("vin_or_frame") or "VIN-UNKNOWN")
+    year_val = str(vehicle.get("year") or "2022")
+    brand_model = "%s %s" % (vehicle.get("brand") or "Авто", vehicle.get("model") or "")
+    doc_code = "VP-%s-%s" % (vin_val[-6:].upper(), year_val)
+    issue_date = datetime.utcnow().strftime("%Y-%m-%d")
+    mileage_km = int(vehicle.get("mileage_km") or 0)
+    forecast = vehicle.get("maintenance_forecast") or {}
+    next_km = int(forecast.get("next_service_km") or (mileage_km + 10000))
+    rec_kit = str(forecast.get("recommended_kit") or "Плановое ТО")
+    safe_seller = "ООО «ВИН.АИ Маркет»" if "Шатров" in str(seller_name) else str(seller_name)
+
+    elements: List[Any] = []
+    elements.append(
+        Paragraph("<b>VIN.AI VinPass — Цифровой паспорт обслуживания ТС № %s</b>" % doc_code, title_style)
+    )
+    elements.append(
+        Paragraph("Дата выпуска выписки: %s · Оператор реестра: %s" % (issue_date, safe_seller), small_style)
+    )
+    elements.append(Spacer(1, 4 * mm))
+
+    passport_table = Table(
+        [
+            [
+                Paragraph(
+                    "<b>Транспортное средство:</b> %s (%s г.)<br/>"
+                    "<b>VIN / Frame:</b> %s · <b>Госномер:</b> %s<br/>"
+                    "<b>Двигатель / Оси:</b> %s"
+                    % (
+                        brand_model,
+                        year_val,
+                        vin_val,
+                        str(vehicle.get("plate") or "не указан"),
+                        str(vehicle.get("engine") or vehicle.get("axle_system") or "по каталогу EPC"),
+                    ),
+                    small_style,
+                ),
+                Paragraph(
+                    "<b>Подтверждённый пробег:</b> %s км<br/>"
+                    "<b>Следующее плановое ТО:</b> %s км<br/>"
+                    "<b>Рекомендация ИИ:</b> %s"
+                    % (
+                        "{:,}".format(mileage_km).replace(",", " "),
+                        "{:,}".format(next_km).replace(",", " "),
+                        rec_kit,
+                    ),
+                    small_style,
+                ),
+            ]
+        ],
+        colWidths=[92 * mm, 86 * mm],
+    )
+    passport_table.setStyle(
+        TableStyle(
+            [
+                ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#0284C7")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F0F9FF")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elements.append(passport_table)
+    elements.append(Spacer(1, 4 * mm))
+
+    elements.append(Paragraph("<b>1. История регламентного обслуживания</b>", section_style))
+    history = list(vehicle.get("history") or [])
+    if not history:
+        history = [
+            {
+                "date": issue_date,
+                "mileage_km": mileage_km,
+                "work": "Первичная цифровая регистрация ТС в Умном Гараже VIN.AI",
+                "cost_rub": 0,
+            }
+        ]
+    hist_rows: List[List[Any]] = [
+        [
+            Paragraph("<b>Дата</b>", small_style),
+            Paragraph("<b>Пробег, км</b>", small_style),
+            Paragraph("<b>Выполненные работы и регламент</b>", small_style),
+            Paragraph("<b>Сумма, ₽</b>", small_style),
+        ]
+    ]
+    for entry in history[:10]:
+        hist_rows.append(
+            [
+                Paragraph(str(entry.get("date") or issue_date)[:10], small_style),
+                Paragraph("{:,}".format(int(entry.get("mileage_km") or 0)).replace(",", " "), small_style),
+                Paragraph(str(entry.get("work") or "ТО"), small_style),
+                Paragraph("{:,}".format(int(entry.get("cost_rub") or 0)).replace(",", " "), small_style),
+            ]
+        )
+    hist_table = Table(hist_rows, colWidths=[26 * mm, 26 * mm, 98 * mm, 28 * mm])
+    hist_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E2E8F0")),
+                ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#94A3B8")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+                ("PADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    elements.append(hist_table)
+    elements.append(Spacer(1, 4 * mm))
+
+    elements.append(Paragraph("<b>2. Подтверждённые закупки запчастей и чеки ЮKassa 54-ФЗ</b>", section_style))
+    ord_rows: List[List[Any]] = [
+        [
+            Paragraph("<b>Заказ</b>", small_style),
+            Paragraph("<b>Дата</b>", small_style),
+            Paragraph("<b>Подтверждённые позиции</b>", small_style),
+            Paragraph("<b>Сумма, ₽</b>", small_style),
+            Paragraph("<b>Чек 54-ФЗ</b>", small_style),
+        ]
+    ]
+    for o in orders[:8]:
+        it_names = ", ".join(str(i.get("name") or i.get("article") or "Деталь")[:36] for i in (o.get("items") or [])[:3])
+        if not it_names:
+            it_names = str(o.get("vehicle_label") or "Комплект запчастей")
+        ord_rows.append(
+            [
+                Paragraph(str(o.get("id") or ""), small_style),
+                Paragraph(str(o.get("created_at") or issue_date)[:10], small_style),
+                Paragraph(it_names, small_style),
+                Paragraph("{:,}".format(int(o.get("total_rub") or 0)).replace(",", " "), small_style),
+                Paragraph(str(o.get("payment_status") or "pending"), small_style),
+            ]
+        )
+    if len(ord_rows) == 1:
+        ord_rows.append(
+            [
+                Paragraph("—", small_style),
+                Paragraph(issue_date, small_style),
+                Paragraph("Подтверждённые заказы появятся автоматически после оплаты через ЮKassa", small_style),
+                Paragraph("0", small_style),
+                Paragraph("ready", small_style),
+            ]
+        )
+    ord_table = Table(ord_rows, colWidths=[30 * mm, 24 * mm, 76 * mm, 24 * mm, 24 * mm])
+    ord_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E2E8F0")),
+                ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#94A3B8")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+                ("PADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    elements.append(ord_table)
+    elements.append(Spacer(1, 5 * mm))
+    elements.append(
+        Paragraph(
+            "Документ сформирован платформой VIN.AI (%s) · Подлинность запчастей подтверждена "
+            "Честный ЗНАК и чеками 54-ФЗ ЮKassa · https://vinai.space/garage" % safe_seller,
+            small_style,
         )
     )
     doc.build(elements)
