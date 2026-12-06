@@ -88,7 +88,7 @@ def extract_part_clues(
             continue
         if norm_plate and re.sub(r"[\s\-_]+", "", cleaned).translate(LATIN_LOOKALIKE) == norm_plate:
             continue
-        if re.match(r"^\d{1,2}W-\d{2}$", cleaned) or re.match(r"^(?:ТО|TO)-?\d+$", cleaned):
+        if re.match(r"^\d{1,2}W-\d{2}$", cleaned) or re.match(r"^(?:ТО|TO)-?\d+$", cleaned) or re.match(r"^[PCBU]\d{4}$", cleaned):
             continue
         is_code = (
             bool(re.search(r"[-/.]", cleaned) and re.search(r"[A-Z0-9]{2,}", cleaned))

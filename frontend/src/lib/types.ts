@@ -55,6 +55,10 @@ export interface CartBundle {
   total_rub: number;
   vat_rate_pct?: number;
   vat_amount_rub?: number;
+  labor_hours?: number;
+  labor_estimate_rub?: number;
+  core_rebate_rub?: number;
+  core_eligible_label?: string | null;
   installments_per_part_rub?: number | null;
   installments_label?: string | null;
   delivery_method: string;
@@ -179,6 +183,34 @@ export interface CatalogOfferGroup {
   variants: CatalogVariantOffer[];
 }
 
+export interface Obd2Diagnostic {
+  code: string;
+  title: string;
+  system: string;
+  causes: Array<{ part: string; probability_pct: number }>;
+  search_keywords?: string[];
+}
+
+export interface EngineeringSpecs {
+  vehicle_key: string;
+  engine_label: string;
+  oil_capacity_l: number;
+  oil_viscosity: string;
+  canister_advice: string;
+  needs_extra_liter: boolean;
+  drain_plug_torque_nm: string;
+  wheel_torque_nm: string;
+  caliper_torque_nm: string;
+  required_tools: string[];
+}
+
+export interface FitmentClarification {
+  confirmed: boolean;
+  question: string;
+  selected_option?: string | null;
+  options: string[];
+}
+
 export interface AgentChatResponse {
   session_id: string;
   unified_user_id: string;
@@ -191,6 +223,9 @@ export interface AgentChatResponse {
   all_offers_catalog?: CatalogOfferGroup[];
   mcp_trace: MCPTraceStep[];
   human_in_the_loop_required: boolean;
+  obd2_diagnostics?: Obd2Diagnostic[];
+  engineering_specs?: EngineeringSpecs | null;
+  fitment_clarification?: FitmentClarification | null;
   llm_meta?: {
     provider: string;
     model: string;

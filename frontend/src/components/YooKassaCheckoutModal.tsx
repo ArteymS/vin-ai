@@ -16,6 +16,7 @@ import {
   QrCode,
   RefreshCw,
   Repeat,
+  Recycle,
   ShieldCheck,
   Truck,
   Unlock,
@@ -39,6 +40,7 @@ interface YooKassaCheckoutModalProps {
   vehicleType: VehicleType;
   profileType: ProfileType;
   city: string;
+  initialBookStoInstall?: boolean;
   onPaymentCreated?: () => void;
   onClose: () => void;
 }
@@ -79,6 +81,7 @@ export function YooKassaCheckoutModal({
   vehicleType,
   profileType,
   city,
+  initialBookStoInstall = false,
   onPaymentCreated,
   onClose,
 }: YooKassaCheckoutModalProps) {
@@ -110,9 +113,16 @@ export function YooKassaCheckoutModal({
   const [deliveryLoading, setDeliveryLoading] = useState(false);
   const [loyaltyBalance, setLoyaltyBalance] = useState<number>(0);
   const [useBonusPoints, setUseBonusPoints] = useState<boolean>(false);
-  const [bookStoInstall, setBookStoInstall] = useState<boolean>(false);
+  const [bookStoInstall, setBookStoInstall] = useState<boolean>(Boolean(initialBookStoInstall));
   const [partnerSto, setPartnerSto] = useState<string>("СТО «ТехноБокс-Юг» · 1.8 км");
   const [stoSlot, setStoSlot] = useState<string>("Сегодня 18:30");
+  const [coreTradeInSelected, setCoreTradeInSelected] = useState<boolean>(false);
+  const [coreClaimBusy, setCoreClaimBusy] = useState<boolean>(false);
+  const [coreClaimResult, setCoreClaimResult] = useState<{
+    return_pass_code: string;
+    rebate_amount_rub: number;
+    handover_instructions: string;
+  } | null>(null);
 
   const vehicleLabel = vehicle
     ? `${vehicle.brand} ${vehicle.model} (${vehicle.year})`
@@ -126,7 +136,8 @@ export function YooKassaCheckoutModal({
   const activeDeliveryCostRub = selectedCarrier
     ? selectedCarrier.client_price_rub
     : cart.delivery_cost_rub || 0;
-  const stoInstallCostRub = profileType === "b2c" && bookStoInstall ? 2400 : 0;
+  const laborCostUnit = cart.labor_estimate_rub || 2400;
+  const stoInstallCostRub = profileType === "b2c" && bookStoInstall ? laborCostUnit : 0;
   const baseTotalRub = partsTotalRub + activeDeliveryCostRub + stoInstallCostRub;
   const maxRedeemRub = Math.min(loyaltyBalance, Math.floor(baseTotalRub * 0.15));
   const appliedBonusRub = useBonusPoints ? maxRedeemRub : 0;
@@ -234,6 +245,8 @@ export function YooKassaCheckoutModal({
           save_payment_method: saveForAutopay,
           autopay_interval_days: saveForAutopay ? autopayDays : undefined,
           bonus_points_used: appliedBonusRub,
+          core_tradein_selected: coreTradeInSelected && (cart.core_rebate_rub || 0) > 0,
+          core_rebate_rub: coreTradeInSelected ? cart.core_rebate_rub || 0 : 0,
         }),
       });
       if (!res.ok) {
@@ -395,11 +408,13 @@ export function YooKassaCheckoutModal({
                         <span>Деталь + установка в партнёрском СТО (под ключ)</span>
                       </div>
                       <div className="text-[10px] text-vin-muted">
-                        Доставим запчасть прямо к вашему приезду на подъёмник · гарантия на детали и работы 1 год
+                        Норматив ~{cart.labor_hours || 1.0} н/ч · доставим деталь в бокс к вашему приезду (гарантия 1 год)
                       </div>
                     </div>
                   </div>
-                  <span className="shrink-0 font-bold text-sky-300">+2 400 ₽</span>
+                  <span className="shrink-0 font-bold text-sky-300">
+                    +{laborCostUnit.toLocaleString("ru-RU")} ₽
+                  </span>
                 </label>
 
                 {bookStoInstall ? (
@@ -425,6 +440,31 @@ export function YooKassaCheckoutModal({
                   </div>
                 ) : null}
               </div>
+            ) : null}
+
+            {(cart.core_rebate_rub || 0) > 0 ? (
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={coreTradeInSelected}
+                    onChange={(e) => setCoreTradeInSelected(e.target.checked)}
+                    className="accent-emerald-400"
+                  />
+                  <div>
+                    <div className="flex items-center gap-1.5 font-semibold text-emerald-200">
+                      <Recycle className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Core Trade-In · Сдам старый узел / диски</span>
+                    </div>
+                    <div className="text-[10px] text-emerald-100/80">
+                      {cart.core_eligible_label || "После приёмки старого агрегата возврат залога придёт через ЮKassa MCP"}
+                    </div>
+                  </div>
+                </div>
+                <span className="shrink-0 font-bold text-emerald-300">
+                  −{(cart.core_rebate_rub || 0).toLocaleString("ru-RU")} ₽
+                </span>
+              </label>
             ) : null}
 
             {loyaltyBalance > 0 && maxRedeemRub > 0 ? (
@@ -806,6 +846,55 @@ export function YooKassaCheckoutModal({
               {paymentState.savedPaymentMethodId ? (
                 <div className="mt-2 text-[11px] text-emerald-300">
                   ✦ Способ оплаты сохранён (<code className="font-mono">{paymentState.savedPaymentMethodId}</code>) — автоподписка активна в разделе «Гараж».
+                </div>
+              ) : null}
+
+              {(cart.core_rebate_rub || 0) > 0 ? (
+                <div className="mt-3 rounded-lg border border-emerald-500/35 bg-[#0A1120] p-3 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-emerald-200">
+                      <Recycle className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>
+                        Core Trade-In: возврат залога {(cart.core_rebate_rub || 0).toLocaleString("ru-RU")} ₽ за старый узел
+                      </span>
+                    </div>
+                    {!coreClaimResult ? (
+                      <button
+                        type="button"
+                        disabled={coreClaimBusy}
+                        onClick={async () => {
+                          setCoreClaimBusy(true);
+                          try {
+                            const r = await fetch(
+                              `/api/v1/payments/${encodeURIComponent(
+                                paymentState.paymentId
+                              )}/core-tradein-claim?rebate_rub=${cart.core_rebate_rub || 1200}`,
+                              { method: "POST" }
+                            );
+                            if (r.ok) {
+                              const d = await r.json();
+                              setCoreClaimResult({
+                                return_pass_code: d.return_pass_code,
+                                rebate_amount_rub: d.rebate_amount_rub,
+                                handover_instructions: d.handover_instructions,
+                              });
+                            }
+                          } finally {
+                            setCoreClaimBusy(false);
+                          }
+                        }}
+                        className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30 disabled:opacity-60"
+                      >
+                        {coreClaimBusy ? "Выпуск..." : "Выпустить талон возврата узла"}
+                      </button>
+                    ) : null}
+                  </div>
+                  {coreClaimResult ? (
+                    <div className="rounded-md bg-emerald-500/15 p-2 text-[11px] text-emerald-200">
+                      Талон: <strong className="font-mono">{coreClaimResult.return_pass_code}</strong> · к возврату{" "}
+                      <b>{coreClaimResult.rebate_amount_rub.toLocaleString("ru-RU")} ₽</b> — {coreClaimResult.handover_instructions}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 

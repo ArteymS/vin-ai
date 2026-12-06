@@ -7,8 +7,11 @@ import {
   BarChart3,
   Building2,
   Car,
+  CheckCircle2,
+  ChevronDown,
   Cpu,
   PackageCheck,
+  Plus,
   ShoppingCart,
   Smartphone,
   Sparkles,
@@ -27,7 +30,9 @@ const NAV_ITEMS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const { totalCount, totalRub, openCart } = useStoreCart();
+  const { totalCount, totalRub, openCart, garageVehicles, activeVehicle, setActiveVehicle } =
+    useStoreCart();
+  const [vehMenuOpen, setVehMenuOpen] = useState(false);
   const [health, setHealth] = useState<{
     ok: boolean;
     toolsCount: number;
@@ -103,6 +108,70 @@ export function Navbar() {
           </nav>
 
           <div className="flex items-center gap-2">
+            {/* Sticky Active Vehicle Pill (eBay Motors Guaranteed Fit style) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setVehMenuOpen((v) => !v)}
+                className="hidden items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20 md:inline-flex"
+                title="Закреплённое авто в Гараже (проверка 100% Подойдёт)"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <span className="max-w-[170px] truncate">
+                  {activeVehicle
+                    ? `${activeVehicle.brand} ${activeVehicle.model}${
+                        activeVehicle.plate ? ` · ${activeVehicle.plate}` : ""
+                      }`
+                    : "Выбрать авто"}
+                </span>
+                <ChevronDown className="h-3 w-3 opacity-80" />
+              </button>
+              {vehMenuOpen ? (
+                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-subtle bg-[#0A1120] p-2 shadow-2xl z-50">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-vin-muted">
+                    Активный автомобиль (100% Подойдёт)
+                  </div>
+                  <div className="mt-1 space-y-1">
+                    {garageVehicles.map((gv) => {
+                      const isSel = activeVehicle?.id === gv.id;
+                      return (
+                        <button
+                          key={gv.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveVehicle(gv);
+                            setVehMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                            isSel
+                              ? "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/40"
+                              : "text-vin-text hover:bg-[#162442]"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold">
+                              {gv.brand} {gv.model} ({gv.year})
+                            </div>
+                            <div className="truncate font-mono text-[10px] text-vin-muted">
+                              {gv.plate || gv.vin_or_frame}
+                            </div>
+                          </div>
+                          {isSel ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" /> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <Link
+                    href="/garage"
+                    onClick={() => setVehMenuOpen(false)}
+                    className="mt-2 flex items-center justify-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/20"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Управлять Гаражом</span>
+                  </Link>
+                </div>
+              ) : null}
+            </div>
             <CitySelector />
             <button
               type="button"

@@ -1413,6 +1413,71 @@ class TestVinAiEcosystem(unittest.TestCase):
         self.assertIn("fitment_warning", data_warn["decoded_vehicle"])
         self.assertIn("VIN или Госномер РФ авто не указан", data_warn["assistant_message"])
 
+    def test_21_seven_global_leader_features_end_to_end(self) -> None:
+        # 1. OBD-II fault code P0302 + RF plate -> obd2_diagnostics + DIY specs + labor estimate
+        res_obd = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "К412МР799 ошибка P0302 троит"},
+        )
+        self.assertEqual(res_obd.status_code, 200)
+        d_obd = res_obd.json()
+        self.assertEqual(d_obd["decoded_vehicle"]["brand"], "Kia")
+        self.assertGreaterEqual(len(d_obd.get("obd2_diagnostics") or []), 1)
+        self.assertEqual(d_obd["obd2_diagnostics"][0]["code"], "P0302")
+        self.assertIsNotNone(d_obd.get("engineering_specs"))
+        self.assertEqual(d_obd["engineering_specs"]["oil_capacity_l"], 3.6)
+        self.assertFalse(d_obd["engineering_specs"]["needs_extra_liter"])
+        self.assertGreater(d_obd["carts"][0]["labor_hours"], 0)
+        self.assertGreater(d_obd["carts"][0]["labor_estimate_rub"], 0)
+
+        # 2. BMW X5 urgent brake query -> unconfirmed fitment_clarification + needs_extra_liter + core rebate
+        res_bmw = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "А777ОР777 передние диски и колодки срочно"},
+        )
+        self.assertEqual(res_bmw.status_code, 200)
+        d_bmw = res_bmw.json()
+        self.assertEqual(d_bmw["decoded_vehicle"]["brand"], "BMW")
+        self.assertIsNotNone(d_bmw.get("fitment_clarification"))
+        self.assertFalse(d_bmw["fitment_clarification"]["confirmed"])
+        self.assertGreaterEqual(len(d_bmw["fitment_clarification"]["options"]), 2)
+        self.assertTrue(d_bmw["engineering_specs"]["needs_extra_liter"])
+        self.assertGreaterEqual(d_bmw["carts"][0]["core_rebate_rub"], 800)
+
+        # 3. Follow-up confirming brake option -> fitment_clarification confirmed == True
+        chosen_opt = d_bmw["fitment_clarification"]["options"][0]
+        res_conf = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": f"А777ОР777 передние диски и колодки {chosen_opt}"},
+        )
+        self.assertEqual(res_conf.status_code, 200)
+        self.assertTrue(res_conf.json()["fitment_clarification"]["confirmed"])
+
+        # 4. Core Charge Trade-In claim endpoint on a created payment
+        pay_res = self.client.post(
+            "/api/v1/payments/create",
+            json={
+                "tier": "optimum",
+                "payment_method": "sbp",
+                "profile_type": "b2c",
+                "vehicle_type": "passenger",
+                "vehicle_label": "BMW X5 G05 30d (2020)",
+                "amount_rub": 18400,
+                "core_tradein_selected": True,
+                "core_rebate_rub": 1500,
+            },
+        )
+        self.assertEqual(pay_res.status_code, 200)
+        pid = pay_res.json()["payment"]["payment_id"]
+        self.assertTrue(pay_res.json()["core_tradein"]["enabled"])
+
+        claim_res = self.client.post(f"/api/v1/payments/{pid}/core-tradein-claim?rebate_rub=1500")
+        self.assertEqual(claim_res.status_code, 200)
+        claim_data = claim_res.json()
+        self.assertTrue(claim_data["ok"])
+        self.assertTrue(claim_data["return_pass_code"].startswith("CORE-"))
+        self.assertEqual(claim_data["rebate_amount_rub"], 1500)
+
 
 if __name__ == "__main__":
     unittest.main()

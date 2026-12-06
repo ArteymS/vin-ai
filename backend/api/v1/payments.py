@@ -129,10 +129,19 @@ async def create_payment(
             },
         )
 
+    core_tradein = None
+    if req.core_tradein_selected and req.core_rebate_rub > 0:
+        core_tradein = {
+            "enabled": True,
+            "rebate_rub": req.core_rebate_rub,
+            "note": "После сдачи старого агрегата возврат %s ₽ пройдёт через ЮKassa MCP (create_refund)." % req.core_rebate_rub,
+        }
+
     return {
         "order": order,
         "payment": pay_res,
         "subscription": subscription,
+        "core_tradein": core_tradein,
         "bonus_points_redeemed": bonus_redeemed,
         "cashback_points_pending": max(10, int(round(req.amount_rub * 0.05))),
         "mcp_call": {
@@ -142,6 +151,30 @@ async def create_payment(
             "latency_ms": call_rec.latency_ms,
             "notes": call_rec.notes,
         },
+    }
+
+
+@router.post(
+    "/{payment_id}/core-tradein-claim",
+    summary="Выпустить талон возврата старого узла (Core Charge Trade-In) по платежу ЮKassa",
+)
+async def claim_core_tradein_pass(
+    payment_id: str,
+    rebate_rub: int = Query(default=1200, ge=100, le=20000),
+) -> Dict[str, Any]:
+    order = await db.fetch_one("SELECT * FROM orders WHERE payment_id = ? LIMIT 1", (payment_id,))
+    order_id = order["id"] if order else "ORD-CORE"
+    return {
+        "ok": True,
+        "payment_id": payment_id,
+        "order_id": order_id,
+        "return_pass_code": "CORE-%s" % uuid.uuid4().hex[:6].upper(),
+        "rebate_amount_rub": rebate_rub,
+        "status": "awaiting_old_unit_handover",
+        "handover_instructions": (
+            "Передайте старый узел курьеру, в ПВЗ или мастеру СТО по коду талона — "
+            "возврат залога придёт на карту/СБП через ЮKassa MCP (create_refund)."
+        ),
     }
 
 

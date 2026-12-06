@@ -522,7 +522,32 @@ async def handle_calculate_dynamic_pricing(args: Dict[str, Any]) -> Dict[str, An
     )
     has_oversized = any(bool(o.get("is_oversized")) for o in offers) or total_weight_kg > 20.0
 
-    # Dynamic net margin multipliers + 5% VAT (ИП Шатрова В.И.: УСН Д−Р + НДС 5%)
+    # Catalog norm-hours & estimated partner STO installation labor
+    cat_hours_map = {
+        "brake_disc": 1.2,
+        "brake_pads": 0.7,
+        "suspension": 1.1,
+        "spark_plug": 0.5,
+        "pneumatic_dryer": 1.6,
+        "air_spring": 1.6,
+        "truck_brake": 1.6,
+    }
+    raw_hours = 0.0
+    cats = [str(o.get("category") or "") for o in offers]
+    for cat in cats:
+        if cat in cat_hours_map:
+            raw_hours += cat_hours_map[cat]
+        elif cat.startswith("filter_"):
+            raw_hours += 0.35
+        else:
+            raw_hours += 0.6
+    if "brake_disc" in cats and "brake_pads" in cats:
+        raw_hours = max(0.5, raw_hours - 0.4)
+    labor_hours = round(min(4.5, max(0.5, raw_hours)), 1)
+    hour_rate_rub = 3200 if vehicle_type in ("truck", "lcv") else 2400
+    labor_estimate_rub = int(round((labor_hours * hour_rate_rub) / 100.0)) * 100
+
+    # Dynamic net margin multipliers + 5% VAT (ИП: УСН Д−Р + НДС 5%)
     # Входящий НДС от поставщиков не принимается к вычету при ставке 5% (идёт в расходы УСН),
     # поэтому целевая чистая маржа умножается на 1.05, чтобы НДС 5% с оборота не съедал прибыль.
     vat_rate_pct = int(os.getenv("SELLER_VAT_RATE_PCT", "5"))
@@ -728,6 +753,22 @@ async def handle_calculate_dynamic_pricing(args: Dict[str, Any]) -> Dict[str, An
             part_label=lines[0]["name"] if lines else "Корзина автозапчастей",
         )
 
+        is_core_eligible = tier_key == "contract" or any(
+            kw in ("%s %s" % (o.get("category") or "", o.get("name") or "")).lower()
+            for o in offers
+            for kw in ("диск", "суппорт", "осушит", "пневморесс", "рычаг", "стойк", "генератор", "рейк")
+        )
+        core_rebate_rub = (
+            min(6000, max(800, int(round((subtotal_rub * 0.12) / 100.0)) * 100))
+            if is_core_eligible
+            else 0
+        )
+        core_eligible_label = (
+            "Возврат залога Core Trade-In при сдаче старого узла"
+            if core_rebate_rub > 0
+            else None
+        )
+
         carts.append(
             {
                 "tier": tier_key,
@@ -748,6 +789,10 @@ async def handle_calculate_dynamic_pricing(args: Dict[str, Any]) -> Dict[str, An
                 "total_rub": total_cart_rub,
                 "vat_rate_pct": vat_rate_pct,
                 "vat_amount_rub": vat_amount_rub,
+                "labor_hours": labor_hours,
+                "labor_estimate_rub": labor_estimate_rub,
+                "core_rebate_rub": core_rebate_rub,
+                "core_eligible_label": core_eligible_label,
                 "installments_per_part_rub": per_part_rub,
                 "installments_label": "По частям: 4 × %s ₽ (0%%)" % per_part_rub,
                 "delivery_method": delivery_method,

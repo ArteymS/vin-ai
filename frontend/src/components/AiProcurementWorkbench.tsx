@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bike,
+  BookOpen,
   Building2,
   Camera,
   Car,
@@ -20,6 +21,8 @@ import {
   Mic,
   MicOff,
   PackagePlus,
+  QrCode,
+  Recycle,
   Send,
   ShieldCheck,
   ShoppingBag,
@@ -27,6 +30,7 @@ import {
   Sparkles,
   Truck,
   User,
+  Wrench,
   X,
   Zap,
 } from "lucide-react";
@@ -42,10 +46,12 @@ import type {
 } from "@/lib/types";
 import { AllOffersExplorer } from "./AllOffersExplorer";
 import { AntiCounterfeitWidget } from "./AntiCounterfeitWidget";
+import { BarcodeCameraScannerModal } from "./BarcodeCameraScannerModal";
 import { McpTracePanel } from "./McpTracePanel";
 import { PartQuickViewModal } from "./PartQuickViewModal";
 import { StoClientLinkModal } from "./StoClientLinkModal";
 import { QUICK_ADD_HITS } from "./StoreCartDrawer";
+import { VisualAssemblyDiagram } from "./VisualAssemblyDiagram";
 import { YooKassaCheckoutModal } from "./YooKassaCheckoutModal";
 
 interface AiProcurementWorkbenchProps {
@@ -70,6 +76,7 @@ const CHIPS_BY_SEGMENT: Record<VehicleType, string[]> = {
   passenger: [
     "К412МР799 ТО-60000 + передние колодки",
     "WBACR61090LJ98231 диски и колодки срочно для СТО",
+    "К412МР799 ошибка P0302 троит",
     "ZVW30-1245890 расходники гибрид",
   ],
   truck: [
@@ -138,6 +145,7 @@ interface ParsedOmnibox {
   vin: string | null;
   frame: string | null;
   plate: string | null;
+  obdCodes: string[];
   articles: string[];
   urgent: boolean;
   b2b: boolean;
@@ -196,11 +204,17 @@ function parseOmniboxInput(raw: string): ParsedOmnibox {
     }
   }
 
+  const obdCodes: string[] = [];
+  for (const m of upper.matchAll(/(?:^|[^A-ZА-ЯЁ0-9])([PCBU]\d{4})(?=$|[^A-ZА-ЯЁ0-9])/g)) {
+    if (!obdCodes.includes(m[1])) obdCodes.push(m[1]);
+  }
+
   const articles: string[] = [];
   const rawTokens = upper.split(/[\s,;:|()\[\]]+/).filter(Boolean);
   for (const tok of rawTokens) {
     const cleaned = tok.replace(/^[«"'`]+|[»"'`.!,?]+$/g, "");
     if (cleaned.length < 5 || !/\d/.test(cleaned)) continue;
+    if (obdCodes.includes(cleaned)) continue;
     if (vin && cleaned.replace(/[АВЕКМНРСТУХ]/g, (c) => CYR_TO_LAT_VIN[c] || c) === vin) continue;
     if (frame && cleaned === frame) continue;
     if (plate && normalizePlateText(cleaned) === plate) continue;
@@ -253,6 +267,7 @@ function parseOmniboxInput(raw: string): ParsedOmnibox {
     vin,
     frame,
     plate,
+    obdCodes,
     articles,
     urgent,
     b2b,
@@ -299,6 +314,8 @@ export function AiProcurementWorkbench({
   const [result, setResult] = useState<AgentChatResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checkoutCart, setCheckoutCart] = useState<CartBundle | null>(null);
+  const [checkoutStoInstall, setCheckoutStoInstall] = useState<boolean>(false);
+  const [scannerOpen, setScannerOpen] = useState<boolean>(false);
   const [stoLinkCart, setStoLinkCart] = useState<CartBundle | null>(null);
   const [recoveryResult, setRecoveryResult] = useState<{
     message: string;
@@ -929,6 +946,15 @@ export function AiProcurementWorkbench({
               </button>
               <button
                 type="button"
+                onClick={() => setScannerOpen(true)}
+                title="Живой сканер штрихкода / QR / Честный ЗНАК камерой"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-[#162442] px-3 py-2.5 text-xs font-semibold text-vin-text transition hover:border-sky-400"
+              >
+                <QrCode className="h-4 w-4 text-sky-300" />
+                <span>Сканер</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleVoiceInput}
                 title="Голосовой ввод (добавит речь в текущее поле)"
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
@@ -1093,6 +1119,7 @@ export function AiProcurementWorkbench({
           {parsed.vin ||
           parsed.frame ||
           parsed.plate ||
+          parsed.obdCodes.length > 0 ||
           parsed.articles.length > 0 ||
           parsed.urgent ||
           parsed.b2b ||
@@ -1106,6 +1133,14 @@ export function AiProcurementWorkbench({
               <span className="text-[10px] font-semibold uppercase tracking-wider text-vin-muted">
                 Распознано автоматически:
               </span>
+              {parsed.obdCodes.map((code) => (
+                <span
+                  key={code}
+                  className="inline-flex items-center gap-1 rounded-md border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 font-mono font-semibold text-rose-200"
+                >
+                  <Wrench className="h-3 w-3" /> OBD-II: {code}
+                </span>
+              ))}
               {parsed.vin ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300">
                   VIN: {parsed.vin}
@@ -1338,7 +1373,20 @@ export function AiProcurementWorkbench({
                       <Heart className={`h-3.5 w-3.5 ${favActive ? "fill-rose-400" : ""}`} />
                     </button>
                   </div>
-                  <div className="mt-1.5 font-semibold text-vin-text">{hit.name}</div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-vin-text">{hit.name}</span>
+                  </div>
+                  {(result?.decoded_vehicle?.brand || activeVehicle) ? (
+                    <div className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      <span>
+                        100% Подойдёт ·{" "}
+                        {result?.decoded_vehicle?.brand
+                          ? `${result.decoded_vehicle.brand} ${result.decoded_vehicle.model}`
+                          : `${activeVehicle?.brand} ${activeVehicle?.model}`}
+                      </span>
+                    </div>
+                  ) : null}
                   <div className="mt-0.5 font-mono text-[10px] text-vin-muted">
                     {hit.brand} · {hit.article}
                   </div>
@@ -1372,6 +1420,50 @@ export function AiProcurementWorkbench({
           })}
         </div>
       </section>
+
+      {/* Interactive Exploded Visual Assembly Diagram (PartsTech / EPC Style) */}
+      <VisualAssemblyDiagram
+        vehicleType={vehicleType}
+        vehicleLabel={
+          result?.decoded_vehicle?.brand
+            ? `${result.decoded_vehicle.brand} ${result.decoded_vehicle.model}`
+            : activeVehicle
+            ? `${activeVehicle.brand} ${activeVehicle.model}`
+            : null
+        }
+        carts={result?.carts || []}
+        onSelectHotspotQuery={(partQuery) => {
+          const existingId =
+            parsed.vin ||
+            parsed.frame ||
+            parsed.plate ||
+            activeVehicle?.plate ||
+            activeVehicle?.vin_or_frame ||
+            "";
+          const nextQ = existingId ? `${existingId} · ${partQuery}` : partQuery;
+          setQuery(nextQ);
+          void submitQuery(nextQ);
+        }}
+        onAddMatchedItem={(line) =>
+          addItem(
+            {
+              id: `${line.article}-${line.supplier}`,
+              name: line.name,
+              brand: line.brand,
+              article: line.article,
+              oem_number: line.oem_number,
+              qty: 1,
+              unit_price_rub: line.unit_price_rub,
+              supplier: line.supplier,
+              delivery_hours: line.delivery_hours,
+              vehicle_label: result?.decoded_vehicle
+                ? `${result.decoded_vehicle.brand} ${result.decoded_vehicle.model}`
+                : undefined,
+            },
+            true
+          )
+        }
+      />
 
       {/* AI Results: Vehicle Banner + Autonomous Insights + 3 Carts + MCP Trace */}
       {result ? (
@@ -1460,6 +1552,180 @@ export function AiProcurementWorkbench({
                     </div>
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+
+            {/* Feature 1: OBD-II Fault Code Fix Finder */}
+            {result.obd2_diagnostics && result.obd2_diagnostics.length > 0 ? (
+              <div className="mt-4 rounded-xl border border-rose-400/35 bg-rose-500/10 p-3.5 text-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold text-rose-200">
+                    <Wrench className="h-4 w-4 text-rose-300" />
+                    <span>OBD-II Fix Finder · Диагностика по кодам ошибок</span>
+                  </div>
+                  <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-semibold text-rose-200">
+                    Привязано к {result.decoded_vehicle.brand} {result.decoded_vehicle.model}
+                  </span>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {result.obd2_diagnostics.map((diag) => (
+                    <div
+                      key={diag.code}
+                      className="rounded-lg border border-subtle bg-[#0A1120]/80 p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded bg-rose-500/20 px-2 py-0.5 font-mono font-bold text-rose-200">
+                          {diag.code}
+                        </span>
+                        <span className="text-[10px] text-vin-muted">{diag.system}</span>
+                      </div>
+                      <div className="font-semibold text-vin-text">{diag.title}</div>
+                      <div className="space-y-1.5">
+                        {diag.causes.map((c, idx) => (
+                          <div key={idx} className="space-y-0.5 text-[11px]">
+                            <div className="flex justify-between text-vin-metallic">
+                              <span>{c.part}</span>
+                              <span className="font-semibold text-sky-300">{c.probability_pct}%</span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#162442]">
+                              <div
+                                className="h-full rounded-full bg-sky-400"
+                                style={{ width: `${Math.min(100, c.probability_pct)}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Feature 3: Guaranteed Fit Modification Disambiguation */}
+            {result.fitment_clarification ? (
+              <div
+                className={`mt-4 rounded-xl border p-3.5 text-xs ${
+                  result.fitment_clarification.confirmed
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                    : "border-sky-400/40 bg-sky-500/10 text-sky-100"
+                }`}
+              >
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <ShieldCheck
+                      className={`h-4 w-4 shrink-0 ${
+                        result.fitment_clarification.confirmed ? "text-emerald-400" : "text-sky-300"
+                      }`}
+                    />
+                    <span>
+                      {result.fitment_clarification.confirmed
+                        ? `✓ 100% Guaranteed Fit подтверждено: ${result.fitment_clarification.selected_option}`
+                        : `Уточнение модификации для 100% Подойдёт: ${result.fitment_clarification.question}`}
+                    </span>
+                  </div>
+                  {!result.fitment_clarification.confirmed ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {result.fitment_clarification.options.map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => {
+                            const updated = query.trim()
+                              ? `${query.trim()} · ${opt}`
+                              : `${
+                                  result.decoded_vehicle.vin || result.decoded_vehicle.frame || ""
+                                } · ${opt}`;
+                            setQuery(updated);
+                            void submitQuery(updated);
+                          }}
+                          className="rounded-lg border border-sky-400/50 bg-[#0A1120] px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-vin-accent hover:text-slate-950"
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Feature 6: DIY & STO Engineering Cheat Sheet */}
+            {result.engineering_specs ? (
+              <div className="mt-4 rounded-xl border border-subtle bg-[#0A1120]/80 p-3.5 text-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold text-vin-text">
+                    <BookOpen className="h-4 w-4 text-sky-300" />
+                    <span>
+                      Инженерная шпаргалка к заказу ({result.engineering_specs.engine_label})
+                    </span>
+                  </div>
+                  {result.engineering_specs.needs_extra_liter ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        addItem(
+                          {
+                            id: `TOPUP-1L-${result.engineering_specs?.vehicle_key || "oil"}`,
+                            name: `Масло моторное 1 л на долив (${result.engineering_specs?.oil_viscosity})`,
+                            brand: "VIN.AI Долив",
+                            article: "OIL-TOPUP-1L",
+                            oem_number: "OIL-1L-EX",
+                            qty: 1,
+                            unit_price_rub: 890,
+                            supplier: "Rossko (Локальный хаб)",
+                            delivery_hours: 1.5,
+                            vehicle_label: `${result.decoded_vehicle.brand} ${result.decoded_vehicle.model}`,
+                          },
+                          true
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-400/20 px-2.5 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-400/40 hover:bg-amber-400/30"
+                    >
+                      <ShoppingCart className="h-3 w-3" />
+                      <span>+ Доложить 1 л масла на долив (890 ₽)</span>
+                    </button>
+                  ) : null}
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-[11px]">
+                  <div className="rounded-lg border border-subtle bg-[#111C33] p-2.5">
+                    <div className="text-vin-muted">Объём масла и допуск</div>
+                    <div className="mt-0.5 font-bold text-vin-text">
+                      {result.engineering_specs.oil_capacity_l} л · {result.engineering_specs.oil_viscosity}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-emerald-300">
+                      {result.engineering_specs.canister_advice}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-subtle bg-[#111C33] p-2.5">
+                    <div className="text-vin-muted">Момент сливной пробки</div>
+                    <div className="mt-0.5 font-semibold text-vin-text">
+                      {result.engineering_specs.drain_plug_torque_nm}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-subtle bg-[#111C33] p-2.5">
+                    <div className="text-vin-muted">Моменты: колёса / суппорт</div>
+                    <div className="mt-0.5 font-semibold text-vin-text">
+                      Колёса: {result.engineering_specs.wheel_torque_nm}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-vin-muted">
+                      {result.engineering_specs.caliper_torque_nm}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-subtle bg-[#111C33] p-2.5">
+                    <div className="text-vin-muted">Необходимый инструмент</div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {result.engineering_specs.required_tools.map((tool) => (
+                        <span
+                          key={tool}
+                          className="rounded bg-[#0A1120] px-1.5 py-0.5 text-[10px] text-sky-200"
+                        >
+                          {tool}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             ) : null}
           </section>
@@ -1711,7 +1977,10 @@ export function AiProcurementWorkbench({
                 type="button"
                 onClick={() => {
                   const target = result.carts.find((c) => c.recommended) || result.carts[0];
-                  if (target) setCheckoutCart(target);
+                  if (target) {
+                    setCheckoutStoInstall(false);
+                    setCheckoutCart(target);
+                  }
                 }}
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
               >
@@ -1751,6 +2020,10 @@ export function AiProcurementWorkbench({
                       </span>
                       <h3 className="mt-2 text-lg font-bold text-vin-text">{cart.title}</h3>
                       <p className="text-xs text-vin-muted">{cart.subtitle}</p>
+                      <div className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                        <ShieldCheck className="h-3 w-3" />
+                        <span>✓ 100% Подойдёт · бесплатный обмен на подъёмнике</span>
+                      </div>
                     </div>
                     <span
                       className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold ${
@@ -1891,6 +2164,24 @@ export function AiProcurementWorkbench({
                       <span>Скидка за комплект:</span>
                       <span className="text-emerald-300">−{cart.bundle_discount_rub.toLocaleString("ru-RU")} ₽</span>
                     </div>
+                    <div className="flex justify-between text-vin-muted">
+                      <span className="inline-flex items-center gap-1">
+                        <Wrench className="h-3 w-3 text-sky-300" /> Установка в СТО:
+                      </span>
+                      <span className="text-vin-text">
+                        ~{cart.labor_hours ?? 1.0} н/ч (≈ {(cart.labor_estimate_rub ?? 2400).toLocaleString("ru-RU")} ₽)
+                      </span>
+                    </div>
+                    {(cart.core_rebate_rub || 0) > 0 ? (
+                      <div className="flex justify-between text-vin-muted">
+                        <span className="inline-flex items-center gap-1 text-emerald-300">
+                          <Recycle className="h-3 w-3" /> Core Trade-In старого узла:
+                        </span>
+                        <span className="font-semibold text-emerald-300">
+                          возврат −{(cart.core_rebate_rub || 0).toLocaleString("ru-RU")} ₽
+                        </span>
+                      </div>
+                    ) : null}
                     {cart.competitor_benchmark ? (
                       <div className="flex justify-between text-vin-muted">
                         <span>vs Exist / Autodoc / Emex:</span>
@@ -1928,7 +2219,10 @@ export function AiProcurementWorkbench({
 
                   <button
                     type="button"
-                    onClick={() => setCheckoutCart(cart)}
+                    onClick={() => {
+                      setCheckoutStoInstall(false);
+                      setCheckoutCart(cart);
+                    }}
                     className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                       cart.recommended
                         ? "bg-vin-accent text-slate-950 hover:bg-vin-accent-bright"
@@ -1938,6 +2232,22 @@ export function AiProcurementWorkbench({
                     <CreditCard className="h-4 w-4" />
                     <span>Оплатить через ЮKassa</span>
                   </button>
+
+                  {profileType === "b2c" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCheckoutStoInstall(true);
+                        setCheckoutCart(cart);
+                      }}
+                      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20"
+                    >
+                      <Wrench className="h-3.5 w-3.5" />
+                      <span>
+                        Деталь + установка в СТО (+{(cart.labor_estimate_rub ?? 2400).toLocaleString("ru-RU")} ₽)
+                      </span>
+                    </button>
+                  ) : null}
 
                   <button
                     type="button"
@@ -1979,7 +2289,10 @@ export function AiProcurementWorkbench({
             profileType={profileType}
             referenceDeliveryOptions={result.carts?.[0]?.delivery_options}
             vatRatePct={result.carts?.[0]?.vat_rate_pct ?? 5}
-            onSelectCustomCart={(customCart) => setCheckoutCart(customCart)}
+            onSelectCustomCart={(customCart) => {
+              setCheckoutStoInstall(false);
+              setCheckoutCart(customCart);
+            }}
             onSelectCustomStoLink={(customCart) => setStoLinkCart(customCart)}
           />
 
@@ -1996,6 +2309,24 @@ export function AiProcurementWorkbench({
         </div>
       )}
 
+      {scannerOpen ? (
+        <BarcodeCameraScannerModal
+          onCodeScanned={(scannedCode) => {
+            const existingId =
+              parsed.vin ||
+              parsed.frame ||
+              parsed.plate ||
+              activeVehicle?.plate ||
+              activeVehicle?.vin_or_frame ||
+              "";
+            const nextQ = existingId ? `${existingId} · ${scannedCode}` : scannedCode;
+            setQuery(nextQ);
+            void submitQuery(nextQ);
+          }}
+          onClose={() => setScannerOpen(false)}
+        />
+      ) : null}
+
       {checkoutCart ? (
         <YooKassaCheckoutModal
           cart={checkoutCart}
@@ -2003,7 +2334,11 @@ export function AiProcurementWorkbench({
           vehicleType={vehicleType}
           profileType={profileType}
           city={city}
-          onClose={() => setCheckoutCart(null)}
+          initialBookStoInstall={checkoutStoInstall}
+          onClose={() => {
+            setCheckoutStoInstall(false);
+            setCheckoutCart(null);
+          }}
         />
       ) : null}
 

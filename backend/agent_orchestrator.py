@@ -24,6 +24,8 @@ from mcp_servers.catalog_mcp import (
     catalog_mcp_server,
     extract_rf_plate_from_text,
     extract_vin_or_frame_from_text,
+    get_engineering_specs,
+    resolve_obd2_codes,
 )
 from mcp_servers.erp_1c_mcp import erp_1c_mcp_server
 from mcp_servers.protocol import MCPCallRecord, MCPClientBridge
@@ -162,7 +164,11 @@ class AgentOrchestrator:
 
         extracted_vehicle = llm_plan.get("extracted_vehicle") or {}
         extracted_parts = llm_plan.get("extracted_parts") or []
-        parts_query_hint = " ".join(str(p) for p in extracted_parts) if extracted_parts else ""
+        obd2_list = resolve_obd2_codes("%s %s" % (req.message or "", req.attachment_text or ""))
+        obd2_keywords = [kw for entry in obd2_list for kw in (entry.get("search_keywords") or [])]
+        parts_query_hint = " ".join(
+            [str(p) for p in extracted_parts] + obd2_keywords
+        ).strip()
         vehicle_hint = " ".join(
             str(x)
             for x in (
@@ -368,10 +374,22 @@ class AgentOrchestrator:
             upsells=upsells,
             carts=carts,
             req=req,
+            obd2_list=obd2_list,
         )
         assistant_message = await enhance_summary_if_configured(
             prompt="Запрос: %s. Базовый ответ:\n%s" % (req.message, assistant_message),
             fallback_text=assistant_message,
+        )
+
+        eng_specs = get_engineering_specs(
+            brand=str(decoded.get("brand") or "Kia"),
+            model=str(decoded.get("model") or "Rio IV"),
+            vehicle_type=effective_vtype,
+        )
+        fitment_clarification = self._build_fitment_clarification(
+            decoded=decoded,
+            items=items,
+            message=req.message or "",
         )
 
         await db.save_chat_session(
@@ -401,6 +419,9 @@ class AgentOrchestrator:
             human_in_the_loop_required=True,
             llm_meta=llm_meta,
             hitl_action=hitl_action,
+            obd2_diagnostics=obd2_list,
+            engineering_specs=eng_specs,
+            fitment_clarification=fitment_clarification,
         )
 
     async def _process_finops_query(
@@ -687,12 +708,61 @@ class AgentOrchestrator:
         )
 
     @staticmethod
+    def _build_fitment_clarification(
+        decoded: Dict[str, Any],
+        items: List[Dict[str, Any]],
+        message: str,
+    ) -> Optional[Dict[str, Any]]:
+        cats = {str(i.get("category") or "") for i in items}
+        brand = str(decoded.get("brand") or "").lower()
+        vtype = str(decoded.get("vehicle_type") or "passenger").lower()
+
+        if "bmw" in brand and cats & {"brake_disc", "brake_pads"}:
+            question = "Уточните тип тормозной системы для 100% гарантии вылета диска:"
+            options = ["M Sport синие суппорты (348/395 мм)", "Стандартные тормоза (348 мм)"]
+        elif vtype == "truck" and cats & {"pneumatic_dryer", "truck_brake", "air_spring"}:
+            question = "Уточните тип тормозного механизма осей прицепа:"
+            options = ["Дисковые суппорты SAF BI9 (430 мм)", "Барабанные оси SAF / BPW"]
+        elif cats & {"brake_disc", "brake_pads"}:
+            question = "Уточните тип стояночного тормоза для 100% совпадения суппорта/колодок:"
+            options = ["Механический ручник (трос)", "Электронный ручник (EPB)"]
+        elif "suspension" in cats:
+            question = "Уточните исполнение подвески автомобиля:"
+            options = ["Стандартная подвеска (пакет РФ)", "Спорт / Пневмоподвеска"]
+        else:
+            return None
+
+        low = message.lower()
+        markers = ("m sport", "стандартн", "механическ", "epb", "электронн", "дисков", "барабан", "пневмоподвеск")
+        matched_opt = None
+        for opt in options:
+            opt_low = opt.lower()
+            if any(m in low and m in opt_low for m in markers):
+                matched_opt = opt
+                break
+
+        if matched_opt:
+            return {
+                "confirmed": True,
+                "question": "Комплектация узла подтверждена",
+                "selected_option": matched_opt,
+                "options": options,
+            }
+        return {
+            "confirmed": False,
+            "question": question,
+            "selected_option": None,
+            "options": options,
+        }
+
+    @staticmethod
     def _compose_assistant_message(
         decoded: Dict[str, Any],
         replacements: List[Dict[str, Any]],
         upsells: List[Dict[str, Any]],
         carts: List[CartBundle],
         req: AgentChatRequest,
+        obd2_list: Optional[List[Dict[str, Any]]] = None,
     ) -> str:
         ident = decoded.get("vin") or decoded.get("frame") or "по каталогу"
         lines = [
@@ -705,6 +775,9 @@ class AgentOrchestrator:
                 decoded.get("engine") or "",
             )
         ]
+        if obd2_list:
+            code_labels = ", ".join("%s (%s)" % (o["code"], o["title"]) for o in obd2_list[:2])
+            lines.append("Диагностика OBD-II: расшифрован код **%s** — подобраны детали по первопричинам." % code_labels)
         if decoded.get("axle_system"):
             lines.append("Конфигурация осей/шасси: %s." % decoded["axle_system"])
         if decoded.get("part_photo_fitment") == "verified_by_vehicle_id":

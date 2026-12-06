@@ -1303,6 +1303,292 @@ async def handle_search_parts_catalog(args: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+_OBD2_RE = re.compile(r"(?<![A-ZА-ЯЁ0-9])([PCBU]\d{4})(?![A-ZА-ЯЁ0-9])")
+
+OBD2_FAULT_CATALOG: Dict[str, Dict[str, Any]] = {
+    "P0300": {
+        "title": "Множественные/случайные пропуски воспламенения",
+        "system": "Зажигание и питание ДВС",
+        "causes": [
+            {"part": "Свечи зажигания (комплект)", "probability_pct": 62},
+            {"part": "Катушки зажигания", "probability_pct": 28},
+            {"part": "Подсос воздуха / форсунки", "probability_pct": 10},
+        ],
+        "search_keywords": ["свеч", "зажиг", "то"],
+    },
+    "P0171": {
+        "title": "Слишком бедная топливовоздушная смесь (Банк 1)",
+        "system": "Впуск и система фильтрации",
+        "causes": [
+            {"part": "Воздушный фильтр и патрубок ДМРВ", "probability_pct": 48},
+            {"part": "Клапан ВКГ / прокладка впуска", "probability_pct": 32},
+            {"part": "Датчик кислорода (лямбда)", "probability_pct": 20},
+        ],
+        "search_keywords": ["воздуш", "фильтр", "свеч"],
+    },
+    "P0172": {
+        "title": "Слишком богатая топливовоздушная смесь (Банк 1)",
+        "system": "Впуск и система зажигания",
+        "causes": [
+            {"part": "Воздушный фильтр", "probability_pct": 48},
+            {"part": "Датчик ДМРВ / форсунки", "probability_pct": 32},
+            {"part": "Датчик кислорода (лямбда)", "probability_pct": 20},
+        ],
+        "search_keywords": ["воздуш", "фильтр", "свеч"],
+    },
+    "P0420": {
+        "title": "Низкая эффективность каталитического нейтрализатора",
+        "system": "Выпуск и дожиг смеси",
+        "causes": [
+            {"part": "Свечи зажигания и пропуски воспламенения", "probability_pct": 45},
+            {"part": "Нижний датчик кислорода", "probability_pct": 35},
+            {"part": "Ресурс катализатора", "probability_pct": 20},
+        ],
+        "search_keywords": ["свеч", "фильтр", "то"],
+    },
+    "P0430": {
+        "title": "Низкая эффективность катализатора (Банк 2)",
+        "system": "Выпуск и дожиг смеси",
+        "causes": [
+            {"part": "Свечи зажигания", "probability_pct": 45},
+            {"part": "Датчик кислорода", "probability_pct": 35},
+            {"part": "Каталитический нейтрализатор", "probability_pct": 20},
+        ],
+        "search_keywords": ["свеч", "фильтр", "то"],
+    },
+    "P0128": {
+        "title": "Температура охлаждающей жидкости ниже порога термостатирования",
+        "system": "Система охлаждения и ТО",
+        "causes": [
+            {"part": "Термостат в сборе и антифриз", "probability_pct": 78},
+            {"part": "Датчик температуры ОЖ", "probability_pct": 22},
+        ],
+        "search_keywords": ["то", "масл", "фильтр"],
+    },
+    "P0562": {
+        "title": "Пониженное напряжение бортовой сети",
+        "system": "Электрика и запуск ДВС",
+        "causes": [
+            {"part": "АКБ / очистка и замена клемм", "probability_pct": 58},
+            {"part": "Реле-регулятор генератора", "probability_pct": 42},
+        ],
+        "search_keywords": ["свеч", "то"],
+    },
+    "C1201": {
+        "title": "Ошибка контура стабилизации и тормозной системы (ABS/VSC)",
+        "system": "Тормозная система и шасси",
+        "causes": [
+            {"part": "Датчик ABS / износа колодок", "probability_pct": 55},
+            {"part": "Тормозные диски и колодки", "probability_pct": 45},
+        ],
+        "search_keywords": ["колод", "диск", "тормоз"],
+    },
+    "C0031": {
+        "title": "Неисправность датчика скорости переднего левого колеса (ABS)",
+        "system": "Тормозная система и ступица",
+        "causes": [
+            {"part": "Датчик ABS / проводка ступицы", "probability_pct": 55},
+            {"part": "Тормозной узел / ступичный подшипник", "probability_pct": 45},
+        ],
+        "search_keywords": ["колод", "диск", "тормоз"],
+    },
+}
+
+
+def resolve_obd2_codes(text: str) -> List[Dict[str, Any]]:
+    """Extract OBD-II fault codes (P0xxx/Cxxxx/Bxxxx/Uxxxx) and map to likely causes and part keywords."""
+    found: List[Dict[str, Any]] = []
+    seen: set = set()
+    for m in _OBD2_RE.finditer((text or "").upper()):
+        code = m.group(1)
+        if code in seen:
+            continue
+        seen.add(code)
+        entry = OBD2_FAULT_CATALOG.get(code)
+        if not entry and re.match(r"^P030[1-6]$", code):
+            cyl = code[-1]
+            base = dict(OBD2_FAULT_CATALOG["P0300"])
+            base["title"] = "Пропуск воспламенения в цилиндре №%s" % cyl
+            entry = base
+        if not entry:
+            prefix = code[0]
+            if prefix == "P":
+                entry = {
+                    "title": "Ошибка силовой установки / ДВС (%s)" % code,
+                    "system": "Двигатель и ТО",
+                    "causes": [
+                        {"part": "Свечи зажигания и фильтры ТО", "probability_pct": 55},
+                        {"part": "Датчики и расходники впуска", "probability_pct": 45},
+                    ],
+                    "search_keywords": ["свеч", "фильтр", "то"],
+                }
+            elif prefix == "C":
+                entry = {
+                    "title": "Ошибка шасси / тормозной системы (%s)" % code,
+                    "system": "Тормоза и подвеска",
+                    "causes": [
+                        {"part": "Тормозные колодки / датчики ABS", "probability_pct": 60},
+                        {"part": "Элементы подвески", "probability_pct": 40},
+                    ],
+                    "search_keywords": ["колод", "диск", "стойк"],
+                }
+            elif prefix == "B":
+                entry = {
+                    "title": "Ошибка кузовной электроники (%s)" % code,
+                    "system": "Кузов и комфорт",
+                    "causes": [
+                        {"part": "Фильтр салона / щётки / реле", "probability_pct": 65},
+                        {"part": "Контактные группы и блоки", "probability_pct": 35},
+                    ],
+                    "search_keywords": ["салон", "то"],
+                }
+            else:
+                entry = {
+                    "title": "Ошибка сетевой шины CAN (%s)" % code,
+                    "system": "Бортовая сеть / CAN",
+                    "causes": [
+                        {"part": "Питание / АКБ / предохранители", "probability_pct": 60},
+                        {"part": "Разъёмы жгута ЭБУ", "probability_pct": 40},
+                    ],
+                    "search_keywords": ["то", "фильтр"],
+                }
+        found.append({"code": code, **entry})
+    return found
+
+
+ENGINEERING_SPECS_DB: Dict[str, Dict[str, Any]] = {
+    "Kia:Rio IV": {
+        "engine_label": "1.6 G4FG (123 л.с.)",
+        "oil_capacity_l": 3.6,
+        "oil_viscosity": "5W-30 API SP / ILSAC GF-6",
+        "canister_advice": "Хватит 1 канистры 4 л (останется 0.4 л на долив)",
+        "drain_plug_torque_nm": "35–44 Н·м (с новой шайбой M14)",
+        "wheel_torque_nm": "110–125 Н·м",
+        "caliper_torque_nm": "25–32 Н·м (направляющие) / 80–95 Н·м (скоба)",
+        "required_tools": ["Головка 17 мм", "Съёмник фильтра 65/14", "Свечной ключ 16 мм", "Динамометрический ключ"],
+    },
+    "BMW:X5 G05 30d": {
+        "engine_label": "3.0d B57D30 (249 л.с.)",
+        "oil_capacity_l": 6.5,
+        "oil_viscosity": "5W-30 / 0W-30 BMW Longlife-04",
+        "canister_advice": "Объём 6.5 л — к канистре 4 л или 5 л нужно добрать масло на долив",
+        "drain_plug_torque_nm": "25 Н·м (новый болт пробки)",
+        "wheel_torque_nm": "140 Н·м",
+        "caliper_torque_nm": "30 Н·м (направляющие) / 110 Н·м (скоба) + E-Torx",
+        "required_tools": ["Головка 17 мм", "Торкс T50 / E18", "Головка 32 мм для стакана фильтра", "Динамометрический ключ"],
+    },
+    "Geely:Monjaro": {
+        "engine_label": "2.0T JLH-4G20TDB (238 л.с.)",
+        "oil_capacity_l": 5.7,
+        "oil_viscosity": "0W-20 VCC RBS0-2AE",
+        "canister_advice": "Объём 5.7 л — берите канистру 4 л + 2×1 л долива",
+        "drain_plug_torque_nm": "38 Н·м (замена уплотнительного кольца)",
+        "wheel_torque_nm": "140 Н·м",
+        "caliper_torque_nm": "28–35 Н·м (направляющие) / 105 Н·м (скоба)",
+        "required_tools": ["Головка 17 мм", "Торкс T45", "Ключ корпуса фильтра 86 мм", "Динамометрический ключ"],
+    },
+    "Toyota:Camry XV70": {
+        "engine_label": "2.5 2AR-FE / A25A (181–200 л.с.)",
+        "oil_capacity_l": 4.5,
+        "oil_viscosity": "0W-20 / 5W-30 API SP",
+        "canister_advice": "Объём 4.5 л — к канистре 4 л рекомендуется +1 л на долив",
+        "drain_plug_torque_nm": "40 Н·м (новая шайба OEM 90430-12031)",
+        "wheel_torque_nm": "103 Н·м",
+        "caliper_torque_nm": "34 Н·м (направляющие) / 107 Н·м (скоба)",
+        "required_tools": ["Головка 14 мм", "Чашка фильтра 64 мм 14 граней", "Свечной 16 мм", "Динамометрический ключ"],
+    },
+    "Toyota:Prius (Правый руль)": {
+        "engine_label": "1.8 2ZR-FXE Hybrid",
+        "oil_capacity_l": 4.2,
+        "oil_viscosity": "0W-20 Hybrid API SP / ILSAC GF-6",
+        "canister_advice": "Объём 4.2 л — к канистре 4 л стоит добрать 1 л на долив",
+        "drain_plug_torque_nm": "37 Н·м",
+        "wheel_torque_nm": "103 Н·м",
+        "caliper_torque_nm": "34 Н·м (направляющие) / 107 Н·м (скоба)",
+        "required_tools": ["Головка 14 мм", "Съёмник 64 мм Toyota", "Сервисный режим Techstream для EPB", "Динамометрический ключ"],
+    },
+    "Lada:Vesta NG": {
+        "engine_label": "1.6 21129 (106 л.с.)",
+        "oil_capacity_l": 4.4,
+        "oil_viscosity": "5W-40 / 5W-30 API SN/SP",
+        "canister_advice": "Объём 4.4 л — к канистре 4 л удобно взять +1 л долива",
+        "drain_plug_torque_nm": "40–45 Н·м",
+        "wheel_torque_nm": "105–115 Н·м",
+        "caliper_torque_nm": "28 Н·м (пальцы) / 95 Н·м (скоба)",
+        "required_tools": ["Четырёхгранник 8 мм для пробки", "Головка 17 мм", "Съёмник фильтра", "Свечной 16 мм"],
+    },
+    "Volkswagen:Polo": {
+        "engine_label": "1.6 CWVA (110 л.с.)",
+        "oil_capacity_l": 4.0,
+        "oil_viscosity": "5W-40 VW 502.00 / 505.00",
+        "canister_advice": "Хватит ровно 1 канистры 4 л (у CWVA допускается +0.5 л на долив к ТО)",
+        "drain_plug_torque_nm": "30 Н·м",
+        "wheel_torque_nm": "120 Н·м",
+        "caliper_torque_nm": "30 Н·м (направляющие) / 120 Н·м (скоба)",
+        "required_tools": ["Головка 19 мм", "Шестигранник 7 мм", "Съёмник 74/14", "Динамометрический ключ"],
+    },
+    "SITRAK:C7H 4x2 (Тягач) + п/п SAF": {
+        "engine_label": "MC13.48-50 (480 л.с., Euro-5)",
+        "oil_capacity_l": 42.0,
+        "oil_viscosity": "10W-40 ACEA E6/E7 / MAN M3477",
+        "canister_advice": "Картер тягача 42 л — фасовка бочка/канистры 2×20 л + 2×1 л",
+        "drain_plug_torque_nm": "80 Н·м",
+        "wheel_torque_nm": "600–650 Н·м (шпильки M22×1.5)",
+        "caliper_torque_nm": "260–290 Н·м (суппорт Knorr/WABCO)",
+        "required_tools": ["Ударный гайковёрт 32/33 мм", "Спецключ осушителя ленточный", "Динамометр до 700 Н·м"],
+    },
+    "КАМАЗ:54901 К5": {
+        "engine_label": "KAMAZ 910.12-450 (450 л.с.)",
+        "oil_capacity_l": 40.0,
+        "oil_viscosity": "10W-40 / 5W-30 API CK-4",
+        "canister_advice": "Картер 40 л — оптимально 2 канистры по 20 л",
+        "drain_plug_torque_nm": "75 Н·м",
+        "wheel_torque_nm": "600 Н·м",
+        "caliper_torque_nm": "260 Н·м",
+        "required_tools": ["Головки 32/36 мм", "Съёмник масляного картриджа", "Динамометрический ключ 1″"],
+    },
+    "ГАЗель:Next ЦМФ": {
+        "engine_label": "Cummins ISF 2.8 (149 л.с.)",
+        "oil_capacity_l": 5.5,
+        "oil_viscosity": "10W-40 / 5W-30 API CI-4 / CK-4",
+        "canister_advice": "Объём 5.5 л — к канистре 5 л требуется +1 л долива",
+        "drain_plug_torque_nm": "45 Н·м",
+        "wheel_torque_nm": "180–210 Н·м",
+        "caliper_torque_nm": "35 Н·м / 115 Н·м (скоба)",
+        "required_tools": ["Головка 17 мм", "Съёмник фильтра Cummins", "Ключ прокачки сепаратора"],
+    },
+    "Honda:CBR600RR": {
+        "engine_label": "599 cc Inline-4 (121 л.с.)",
+        "oil_capacity_l": 2.9,
+        "oil_viscosity": "10W-30 / 10W-40 JASO MA2",
+        "canister_advice": "Хватит 3 л мотомасла JASO MA2 (при смене фильтра)",
+        "drain_plug_torque_nm": "30 Н·м (новая шайба)",
+        "wheel_torque_nm": "Перед ось 59 Н·м / Зад гайка 113 Н·м",
+        "caliper_torque_nm": "Радиальные болты Nissin 45 Н·м",
+        "required_tools": ["Шестигранник 5/6 мм", "Клёпальник цепи 525", "Динамометр малый 10–60 Н·м"],
+    },
+}
+
+
+def get_engineering_specs(brand: str, model: str, vehicle_type: str) -> Dict[str, Any]:
+    """Return engine fluid capacity, canister advice, torque specs and required tools for DIY/STO."""
+    key = _catalog_key_for_vehicle(brand, model, vehicle_type)
+    raw = ENGINEERING_SPECS_DB.get(key) or ENGINEERING_SPECS_DB["Kia:Rio IV"]
+    oil_l = float(raw["oil_capacity_l"])
+    return {
+        "vehicle_key": key,
+        "engine_label": raw["engine_label"],
+        "oil_capacity_l": oil_l,
+        "oil_viscosity": raw["oil_viscosity"],
+        "canister_advice": raw["canister_advice"],
+        "needs_extra_liter": bool(oil_l > 4.0 and vehicle_type == "passenger"),
+        "drain_plug_torque_nm": raw["drain_plug_torque_nm"],
+        "wheel_torque_nm": raw["wheel_torque_nm"],
+        "caliper_torque_nm": raw["caliper_torque_nm"],
+        "required_tools": list(raw["required_tools"]),
+    }
+
+
 def create_catalog_mcp_server() -> MCPServer:
     server = MCPServer(name="vinai-catalog-mcp", version="1.1.0")
     server.register_tool(

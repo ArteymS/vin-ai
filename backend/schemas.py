@@ -89,6 +89,10 @@ class CartBundle(BaseModel):
     total_rub: int
     vat_rate_pct: int = 5
     vat_amount_rub: int = 0
+    labor_hours: float = 0.8
+    labor_estimate_rub: int = 2000
+    core_rebate_rub: int = 0
+    core_eligible_label: Optional[str] = None
     installments_per_part_rub: Optional[int] = None
     installments_label: Optional[str] = None
     delivery_method: str
@@ -141,6 +145,9 @@ class AgentChatResponse(BaseModel):
     llm_meta: Optional[Dict[str, Any]] = None
     payment_analytics: Optional[Dict[str, Any]] = None
     hitl_action: Optional[Dict[str, Any]] = None
+    obd2_diagnostics: List[Dict[str, Any]] = Field(default_factory=list)
+    engineering_specs: Optional[Dict[str, Any]] = None
+    fitment_clarification: Optional[Dict[str, Any]] = None
 
 
 class VehicleCreateRequest(BaseModel):
@@ -177,6 +184,8 @@ class PaymentCreateRequest(BaseModel):
     save_payment_method: bool = False
     autopay_interval_days: Optional[int] = Field(default=None, ge=7, le=365)
     bonus_points_used: int = Field(default=0, ge=0, le=50000)
+    core_tradein_selected: bool = False
+    core_rebate_rub: int = Field(default=0, ge=0, le=20000)
 
 
 class StoClientLinkCreateRequest(BaseModel):
